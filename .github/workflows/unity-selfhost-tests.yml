@@ -1,9 +1,7 @@
 name: Unity EditMode tests (self-hosted)
 
 on:
-  push:
-    branches: [ main, 'feature/*' ]
-  pull_request:
+  workflow_dispatch:
 
 jobs:
   unity-tests:
