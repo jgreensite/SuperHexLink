@@ -33,6 +33,7 @@ namespace CoreLogic.Tests
             var restored = SimulationActionLogSerializer.Deserialize(json);
             var replayed = HeadlessActionReplay.Replay(restored);
 
+            Assert.That(restored.Version, Is.EqualTo(1));
             Assert.That(restored.Seed, Is.EqualTo(seed));
             Assert.That(restored.Actions.Count, Is.EqualTo(actions.Count));
             Assert.That(replayed.Equals(original), Is.True);
@@ -75,7 +76,7 @@ namespace CoreLogic.Tests
         [Test]
         public void Record_RejectsUnsupportedActionRatherThanDroppingIt()
         {
-            var unsupported = new PlaceSettlementAction(1, 0);
+            var unsupported = new UnregisteredRollAction();
             Assert.Throws<NotSupportedException>(() => HeadlessActionReplay.Record(5, 2, 3, 3, new[] { unsupported }));
         }
 
@@ -95,8 +96,111 @@ namespace CoreLogic.Tests
             Assert.Throws<JsonSerializationException>(() => SimulationActionLogSerializer.Deserialize(missingSeed));
 
             var log = HeadlessActionReplay.Record(5, 2, 3, 3, new IGameAction[0]);
-            string future = SimulationActionLogSerializer.Serialize(log).Replace("\"version\":1", "\"version\":2");
+            string future = SimulationActionLogSerializer.Serialize(log).Replace("\"version\":1", "\"version\":3");
             Assert.Throws<ArgumentException>(() => SimulationActionLogSerializer.Deserialize(future));
+        }
+
+        [Test]
+        public void Version2_RoundTripsEveryExistingActionPayload()
+        {
+            var actions = new IGameAction[]
+            {
+                new RollDiceAction { PlayerId = 0 },
+                new PlaceSettlementAction(14, 0),
+                new PlaceRoadAction(27, 0),
+                new UpgradeToCityAction(14, 0),
+                new BankTradeAction(0, ResourceType.Wood, ResourceType.Ore, 4, 1),
+                new EndTurnAction { PlayerId = 0 }
+            };
+
+            var log = HeadlessActionReplay.Record(42, 2, 3, 3, actions);
+            var restored = SimulationActionLogSerializer.Deserialize(SimulationActionLogSerializer.Serialize(log));
+
+            Assert.That(restored.Version, Is.EqualTo(2));
+            Assert.That(restored.Actions.Count, Is.EqualTo(actions.Length));
+            for (int i = 0; i < actions.Length; i++)
+            {
+                var decoded = HeadlessActionReplay.DecodeAction(restored.Actions[i]);
+                Assert.That(decoded.GetType(), Is.EqualTo(actions[i].GetType()));
+                Assert.That(decoded.PlayerId, Is.EqualTo(actions[i].PlayerId));
+                Assert.That(decoded.ActionId, Is.EqualTo(actions[i].ActionId));
+            }
+
+            Assert.That(((PlaceSettlementAction)HeadlessActionReplay.DecodeAction(restored.Actions[1])).CornerId, Is.EqualTo(14));
+            Assert.That(((PlaceRoadAction)HeadlessActionReplay.DecodeAction(restored.Actions[2])).EdgeId, Is.EqualTo(27));
+            Assert.That(((UpgradeToCityAction)HeadlessActionReplay.DecodeAction(restored.Actions[3])).CornerId, Is.EqualTo(14));
+            var trade = (BankTradeAction)HeadlessActionReplay.DecodeAction(restored.Actions[4]);
+            Assert.That(trade.FromResource, Is.EqualTo(ResourceType.Wood));
+            Assert.That(trade.ToResource, Is.EqualTo(ResourceType.Ore));
+            Assert.That(trade.GiveAmount, Is.EqualTo(4));
+            Assert.That(trade.GetAmount, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void Serializer_RejectsVersion1BuildPayload()
+        {
+            var log = HeadlessActionReplay.Record(42, 2, 3, 3, new[] { new PlaceRoadAction(27, 0) });
+            log.Version = 1;
+
+            Assert.Throws<ArgumentException>(() => SimulationActionLogSerializer.Serialize(log));
+        }
+
+        [Test]
+        public void Serializer_RejectsWrongOrMissingLocationPayload()
+        {
+            var log = HeadlessActionReplay.Record(42, 2, 3, 3, new[] { new PlaceRoadAction(27, 0) });
+            log.Actions[0].CornerId = 14;
+            Assert.Throws<ArgumentException>(() => SimulationActionLogSerializer.Serialize(log));
+
+            log.Actions[0].CornerId = null;
+            log.Actions[0].EdgeId = null;
+            Assert.Throws<ArgumentException>(() => SimulationActionLogSerializer.Serialize(log));
+        }
+
+        [Test]
+        public void Serializer_RejectsNonpositiveTradeAmounts()
+        {
+            Assert.Throws<ArgumentException>(() => HeadlessActionReplay.Record(42, 2, 3, 3,
+                new[] { new BankTradeAction(0, ResourceType.Wood, ResourceType.Ore, 0, 1) }));
+        }
+
+        [Test]
+        public void Record_RejectsUndefinedResource()
+        {
+            Assert.Throws<ArgumentException>(() => HeadlessActionReplay.Record(42, 2, 3, 3,
+                new[] { new BankTradeAction(0, (ResourceType)999, ResourceType.Ore, 4, 1) }));
+        }
+
+        [Test]
+        public void DecodedTrade_UsesTheSerializedResourcesAndAmounts()
+        {
+            var log = HeadlessActionReplay.Record(42, 2, 3, 3,
+                new[] { new BankTradeAction(0, ResourceType.Wood, ResourceType.Ore, 4, 1) });
+            var restored = SimulationActionLogSerializer.Deserialize(SimulationActionLogSerializer.Serialize(log));
+            var action = HeadlessActionReplay.DecodeAction(restored.Actions[0]);
+
+            var state = HeadlessGameState.CreateInitialState(2, 3, 3, 42);
+            var turn = state.CurrentTurn;
+            turn.Phase = TurnPhase.Trade;
+            state.CurrentTurn = turn;
+            state.Players[0].Resources[ResourceType.Wood] = 4;
+
+            Assert.That(action.IsValid(state), Is.True);
+            state = state.ApplyAction(action);
+            Assert.That(state.Players[0].Resources[ResourceType.Wood], Is.Zero);
+            Assert.That(state.Players[0].Resources[ResourceType.Ore], Is.EqualTo(1));
+        }
+
+        [Test]
+        public void Replay_RejectsBuildWithoutValidStartingResourcesAndLocation()
+        {
+            var log = HeadlessActionReplay.Record(42, 2, 3, 3, new IGameAction[]
+            {
+                new RollDiceAction { PlayerId = 0 },
+                new PlaceSettlementAction(14, 0)
+            });
+            var error = Assert.Throws<InvalidOperationException>(() => HeadlessActionReplay.Replay(log));
+            Assert.That(error.Message, Does.Contain("index 1"));
         }
 
         [Test]
@@ -106,6 +210,10 @@ namespace CoreLogic.Tests
             log.Actions.Add(new SimulationActionRecord { ActionId = "roll_dice", PlayerId = 2 });
 
             Assert.Throws<ArgumentException>(() => SimulationActionLogSerializer.Serialize(log));
+        }
+
+        private sealed class UnregisteredRollAction : RollDiceAction
+        {
         }
     }
 }

@@ -34,5 +34,23 @@ namespace CoreLogic.Models
 
         [JsonProperty("playerId", Required = Required.Always)]
         public int PlayerId { get; set; }
+
+        [JsonProperty("cornerId", NullValueHandling = NullValueHandling.Ignore)]
+        public int? CornerId { get; set; }
+
+        [JsonProperty("edgeId", NullValueHandling = NullValueHandling.Ignore)]
+        public int? EdgeId { get; set; }
+
+        [JsonProperty("fromResource", NullValueHandling = NullValueHandling.Ignore)]
+        public string FromResource { get; set; }
+
+        [JsonProperty("toResource", NullValueHandling = NullValueHandling.Ignore)]
+        public string ToResource { get; set; }
+
+        [JsonProperty("giveAmount", NullValueHandling = NullValueHandling.Ignore)]
+        public int? GiveAmount { get; set; }
+
+        [JsonProperty("getAmount", NullValueHandling = NullValueHandling.Ignore)]
+        public int? GetAmount { get; set; }
     }
 }
