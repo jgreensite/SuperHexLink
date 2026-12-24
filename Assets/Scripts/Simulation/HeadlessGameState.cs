@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using FDL.Library.Numeric;
 
 namespace SuperHexLink.Simulation
 {
@@ -10,6 +11,10 @@ namespace SuperHexLink.Simulation
     /// </summary>
     public struct HeadlessGameState : IEquatable<HeadlessGameState>
     {
+        // The random stream is copied by value with the simulation state.
+        // A null value allows existing externally constructed states to remain usable.
+        private SeededRandom? _random;
+
         #region Core Game State
 
         /// <summary>
@@ -49,11 +54,12 @@ namespace SuperHexLink.Simulation
         /// <summary>
         /// Create initial game state for specified number of players.
         /// </summary>
-        public static HeadlessGameState CreateInitialState(int playerCount, int gridWidth, int gridHeight)
+        public static HeadlessGameState CreateInitialState(int playerCount, int gridWidth, int gridHeight, int? seed = null)
         {
+            var random = new SeededRandom(seed ?? new Random().Next());
             var state = new HeadlessGameState
             {
-                HexGrid = HexGridData.CreateRandomGrid(gridWidth, gridHeight),
+                HexGrid = HexGridData.CreateRandomGrid(gridWidth, gridHeight, ref random),
                 Players = CreateInitialPlayers(playerCount),
                 CurrentTurn = new TurnState
                 {
@@ -76,7 +82,16 @@ namespace SuperHexLink.Simulation
                 }
             };
 
+            state._random = random;
             return state;
+        }
+
+        internal int NextRandom(int minimumInclusive, int maximumExclusive)
+        {
+            var random = _random ?? new SeededRandom(new Random().Next());
+            int value = random.Next(minimumInclusive, maximumExclusive);
+            _random = random;
+            return value;
         }
 
         /// <summary>
@@ -503,6 +518,7 @@ namespace SuperHexLink.Simulation
         {
             return new HeadlessGameState
             {
+                _random = _random,
                 HexGrid = HexGrid.Clone(),
                 Players = new Dictionary<int, PlayerState>(Players),
                 CurrentTurn = new TurnState
@@ -584,6 +600,12 @@ namespace SuperHexLink.Simulation
 
         public static HexGridData CreateRandomGrid(int width, int height)
         {
+            var random = new SeededRandom(new Random().Next());
+            return CreateRandomGrid(width, height, ref random);
+        }
+
+        internal static HexGridData CreateRandomGrid(int width, int height, ref SeededRandom random)
+        {
             var grid = new HexGridData
             {
                 Hexes = new Dictionary<int, HexData>(),
@@ -592,7 +614,6 @@ namespace SuperHexLink.Simulation
             };
 
             // Generate hex grid
-            var random = new Random();
             var resourceTypes = (ResourceType[])Enum.GetValues(typeof(ResourceType));
             
             for (int q = 0; q < width; q++)
@@ -605,7 +626,7 @@ namespace SuperHexLink.Simulation
                         HexId = hexId,
                         Q = q,
                         R = r,
-                        ResourceType = resourceTypes[random.Next(resourceTypes.Length)],
+                        ResourceType = resourceTypes[random.Next(0, resourceTypes.Length)],
                         ProductionNumber = random.Next(2, 13),  // 2-12 dice range
                         ExhaustionLevel = 0
                     };

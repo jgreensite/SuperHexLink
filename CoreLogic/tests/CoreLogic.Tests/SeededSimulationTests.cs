@@ -1,0 +1,100 @@
+using System.Linq;
+using FDL.Library.Numeric;
+using NUnit.Framework;
+using SuperHexLink.Simulation;
+
+namespace CoreLogic.Tests
+{
+    public class SeededSimulationTests
+    {
+        [Test]
+        public void RandomStream_HasStableKnownSequence()
+        {
+            var random = new SeededRandom(42);
+            var expected = new[] { 13, 91, 58, 64, 50, 62, 25, 8 };
+            var actual = new int[expected.Length];
+            for (int i = 0; i < actual.Length; i++)
+                actual[i] = random.Next(0, 100);
+
+            CollectionAssert.AreEqual(expected, actual);
+        }
+
+        [TestCase(42)]
+        [TestCase(0)]
+        [TestCase(int.MinValue)]
+        public void SameSeedAndActions_ReproduceBoardAndDice(int seed)
+        {
+            var first = HeadlessGameState.CreateInitialState(3, 5, 5, seed);
+            var second = HeadlessGameState.CreateInitialState(3, 5, 5, seed);
+
+            Assert.That(first.HexGrid.Equals(second.HexGrid), Is.True);
+            for (int turn = 0; turn < 30; turn++)
+            {
+                int player = first.CurrentTurn.CurrentPlayerId;
+                var roll = new RollDiceAction { PlayerId = player };
+                Assert.That(roll.IsValid(first), Is.True);
+                first = first.ApplyAction(roll);
+                second = second.ApplyAction(roll.Clone());
+
+                Assert.That(first.CurrentTurn.DiceRoll, Is.InRange(2, 12));
+                Assert.That(first.CurrentTurn.DiceRoll, Is.EqualTo(second.CurrentTurn.DiceRoll));
+                Assert.That(first.Equals(second), Is.True);
+                Assert.That(first.EconomicState.Equals(second.EconomicState), Is.True);
+                Assert.That(first.VictoryState.Equals(second.VictoryState), Is.True);
+
+                var end = new EndTurnAction { PlayerId = player };
+                first = first.ApplyAction(end);
+                second = second.ApplyAction(end.Clone());
+            }
+
+            Assert.That(first.Equals(second), Is.True);
+            Assert.That(first.EconomicState.Equals(second.EconomicState), Is.True);
+        }
+
+        [Test]
+        public void DifferentSeeds_ProduceDifferentBoards()
+        {
+            var first = HeadlessGameState.CreateInitialState(2, 5, 5, 42);
+            var second = HeadlessGameState.CreateInitialState(2, 5, 5, 43);
+
+            Assert.That(first.HexGrid.Hexes.Any(hex => !hex.Value.Equals(second.HexGrid.Hexes[hex.Key])), Is.True);
+        }
+
+        [Test]
+        public void Clone_ReplaysSubsequentDiceWithoutSharingRandomState()
+        {
+            var original = HeadlessGameState.CreateInitialState(2, 3, 3, 17);
+            original = original.ApplyAction(new RollDiceAction { PlayerId = 0 });
+            original = original.ApplyAction(new EndTurnAction { PlayerId = 0 });
+            var branch = original.Clone();
+
+            for (int turn = 0; turn < 12; turn++)
+            {
+                int player = original.CurrentTurn.CurrentPlayerId;
+                var roll = new RollDiceAction { PlayerId = player };
+                original = original.ApplyAction(roll);
+                branch = branch.ApplyAction(roll.Clone());
+                Assert.That(original.CurrentTurn.DiceRoll, Is.EqualTo(branch.CurrentTurn.DiceRoll));
+                var end = new EndTurnAction { PlayerId = player };
+                original = original.ApplyAction(end);
+                branch = branch.ApplyAction(end.Clone());
+            }
+        }
+
+        [Test]
+        public void ExistingUnseededState_CanStillRoll()
+        {
+            var state = HeadlessGameState.CreateInitialState(2, 3, 3);
+            // Existing callers can also construct a state without a random stream.
+            var external = new HeadlessGameState
+            {
+                HexGrid = state.HexGrid,
+                Players = state.Players,
+                CurrentTurn = state.CurrentTurn
+            };
+
+            external = external.ApplyAction(new RollDiceAction { PlayerId = 0 });
+            Assert.That(external.CurrentTurn.DiceRoll, Is.InRange(2, 12));
+        }
+    }
+}

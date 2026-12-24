@@ -83,9 +83,8 @@ namespace SuperHexLink.Simulation
 
         public void Apply(ref HeadlessGameState state)
         {
-            var random = new Random();
-            var dice1 = random.Next(1, 7);
-            var dice2 = random.Next(1, 7);
+            var dice1 = state.NextRandom(1, 7);
+            var dice2 = state.NextRandom(1, 7);
             var roll = dice1 + dice2;
 
             var turn = state.CurrentTurn;
