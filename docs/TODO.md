@@ -3,11 +3,11 @@
 > **For the full product roadmap** (Epics, Features, Stories), see [`BACKLOG.md`](../BACKLOG.md).
 > This file tracks immediate tactical work items and known technical debt.
 
-**Last Updated**: May 2026
+**Last updated**: 28 December 2026
 
 ---
 
-## Recently Completed (v0.4.0 Gameplay MVP)
+## Delivered in the v0.4.0 Gameplay MVP
 
 - [x] `EdgeSpawner.BuildMe` — implemented with Clear/Refresh logic (`E1-F2-S1`)
 - [x] `CornerSpawner.BuildMe` — implemented with Clear/Refresh logic (`E1-F2-S2`)
@@ -55,46 +55,29 @@
 - [x] Removed `Prompts/` dev scratch from tracking
 - [x] Fixed GameConstants.cs lint warnings + hardcoded IP warning comment
 
-## Immediate Next Steps
-
-See `BACKLOG.md` and `ROADMAP.md` for the full breakdown. Summary of what's actually missing:
+## Immediate next steps
 
 | Priority | Item | Backlog ID |
-|----------|------|------------|
-| **Critical** | Add MoonSharp NuGet + wire real Lua in `RulesEngine.ExecuteScriptInternal` | `E8-F2-S1` |
-| **Critical** | Create `UnityGameStateBridge` (`ExtractFromScene` / `ApplyToScene`) | `E9-F2-S1` |
-| **High** | Add 5 missing test files: `RuleTimingSystemTests`, `GameOntologyTests`, `EconomicBalancerTests`, `HeadlessGameStateTests`, `IGameActionTests` | `E9-F3` |
-| **High** | Activate Unity Personal license (`.ulf`) and add to GitHub secrets for GameCI | `E2-F1-S5` |
-| **Medium** | Add code coverage reporting for CoreLogic (coverlet + ReportGenerator) | `E2-F1-S6` |
-| **Low** | Async save with progress callback | `E3-F3-S2` |
+|---|---|---|
+| High | Review [PR #22](https://github.com/jgreensite/SuperHexLink/pull/22) for versioned build and trade payloads. The [candidate passed 49 tests](https://github.com/jgreensite/SuperHexLink/actions/runs/52257760492). | E5-F1-S2 |
+| High | Generate stable corners, edges and adjacency for the headless board. | E9-F1-S3 |
+| High | Verify full state equivalence after legal placement, production and trading. | E5-F1-S1, E5-F1-S2 |
+| High | Verify licensed Editor execution under [#16](https://github.com/jgreensite/SuperHexLink/issues/16). | E2-F1-S5 |
+| Medium | Add CoreLogic coverage reporting. | E2-F1-S6 |
+| Low | Async save with progress callback. | E3-F3-S2 |
 
 ## Known Technical Debt
 
 | Severity | Issue | Backlog Ref |
 |----------|-------|-------------|
-| High | `RulesEngine.ExecuteScriptInternal` is a stub — MoonSharp not yet wired | `E8-F2-S1` |
-| High | `UnityGameStateBridge` not yet created — Unity scene ↔ HeadlessGameState roundtrip missing | `E9-F2-S1` |
-| High | 5 test files missing: `RuleTimingSystem`, `GameOntology`, `EconomicBalancer`, `HeadlessGameState`, `IGameAction` | `E9-F3` |
-| High | Unity EditMode CI not running — no `.ulf` license secret in GitHub | `E2-F1-S5` |
+| High | Headless grid lacks corners, edges and adjacency. | E9-F1-S3 |
+| High | Headless state equality omits road and building locations. Verify those explicitly in replay tests. | E5-F1-S2 |
+| High | Lua, scene bridge and five Editor test files exist. Verify their execution in Unity. | E8-F2-S1, E9-F2-S1, E9-F3 |
 | Medium | No object pooling — `Instantiate`/`Destroy` causes GC pressure | `E6-F1-S1` |
 | Medium | Synchronous JSON save on main thread | `E3-F3-S2` |
 | Low | `GameUIManager` should use UQuery for element selection | — |
 | Low | `HexLandModel` contains leftover old hex model code | — |
 
-## Testing Gaps
+## Verification
 
-| Area | What's Missing | Backlog Ref |
-|------|----------------|-------------|
-| Rules | `RuleTimingSystemTests.cs` | `E9-F3-S1` |
-| Rules | `GameOntologyTests.cs` | `E9-F3-S2` |
-| Rules | `EconomicBalancerTests.cs` | `E9-F3-S3` |
-| Simulation | `HeadlessGameStateTests.cs` | `E9-F3-S4` |
-| Simulation | `IGameActionTests.cs` | `E9-F3-S5` |
-| Rules (integration) | `RulesEngineIntegrationTests.cs` — real Lua execution via MoonSharp | `E8-F2-S1` |
-| Integration | `UnityIntegrationTests.cs` — round-trip via `UnityGameStateBridge` | `E9-F2-S1` |
-
----
-
-**Next review**: After MoonSharp + UnityGameStateBridge complete (v0.5.0).
-
-> **v0.4.0 Gameplay MVP is complete.** See `BACKLOG.md` Epics 1–4, 8-F1, 9-F1 for the full list of delivered work.
+The merged product branch has [42 passing CoreLogic tests](https://github.com/jgreensite/SuperHexLink/actions/runs/51542206131). The 49-test result belongs to the separate PR #22 candidate. Use [the testing guide](TESTING.md) to run the appropriate suite.

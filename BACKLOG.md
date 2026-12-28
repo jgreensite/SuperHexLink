@@ -2,18 +2,18 @@
 
 > Structured as **Epics → Features → Stories**. Each story is sized so a junior engineer can complete it in 1–3 days. Acceptance criteria are explicit and testable.
 
-**Last updated**: May 2026
-**Current milestone**: `v0.4.0` — Gameplay MVP
+**Last updated**: 28 December 2026
+**Current focus**: deterministic simulation and replay on `production-grade-review`. See the [roadmap](docs/ROADMAP.md) for release status.
 
 ---
 
 ## How to use this backlog
 
-1. Pick a story from the **current milestone** that is `[ ]` (not started).
+1. Check the story notes and linked PRs before starting an open item. An unchecked story can have implementation work in progress.
 2. Create a feature branch: `git checkout -b feature/<story-slug>`.
 3. Implement, write/update tests, update docs.
-4. Open a PR referencing the story ID (e.g. `Closes #E1-F2-S3`).
-5. Tick the checkbox when merged.
+4. Reference the story ID in the PR and link the matching GitHub issue when one exists.
+5. Tick the checkbox after the acceptance criteria are verified and the change is merged into the target branch.
 
 ---
 
@@ -59,17 +59,19 @@
 
 ## Epic 2: CI/CD & Developer Experience
 
-> **Goal**: Every push is validated automatically. A new contributor can clone, build, and run tests in under 15 minutes.
+> **Goal**: Give contributors a repeatable .NET check and a separate route for Unity validation.
 
-### Feature 2.1: GitHub Actions Pipeline (✅ Mostly Complete)
+### Feature 2.1: GitHub Actions Pipeline
 
 - [x] **E2-F1-S1** CoreLogic build + test job on GitHub-hosted runners
+  - [PR #17](https://github.com/jgreensite/SuperHexLink/pull/17) made CoreLogic the required check on `main`. [PR #18](https://github.com/jgreensite/SuperHexLink/pull/18) brought the workflow to the product branch. Use manual dispatch for PRs targeting `production-grade-review`.
 - [x] **E2-F1-S2** `.csproj` build guard (full + changed-only for PRs)
 - [x] **E2-F1-S3** Pester unit tests for build scripts (cross-platform matrix)
+  - The guard and matrix were delivered historically. PR #17 removed them from routine CI. See [testing](docs/TESTING.md) for current triggers.
 - [x] **E2-F1-S4** Pre-push git hook installer
-- [ ] **E2-F1-S5** Activate Unity license on self-hosted runner for EditMode tests
-  - **AC**: `unity-selfhost-tests.yml` runs EditMode tests and uploads results.
-  - **Blocker**: Requires Unity license file on the runner machine.
+- [ ] **E2-F1-S5** Verify licensed Unity EditMode execution
+  - **Status**: [#16](https://github.com/jgreensite/SuperHexLink/issues/16) tracks the Windows Editor investigation. The self-hosted workflow is manual.
+  - **AC**: `unity-selfhost-tests.yml` runs EditMode tests and uploads results. Verify repeatable, fresh NUnit reports and accurate failure reporting before considering a required Unity check.
 
 - [ ] **E2-F1-S6** Add code coverage reporting for CoreLogic (coverlet + ReportGenerator)
   - **AC**: Coverage report uploaded as artifact on each PR. Target: 80%+.
@@ -197,10 +199,14 @@
 
 - [ ] **E5-F1-S1** Seed-based RNG for reproducible games
   - **AC**: Same seed + same actions → identical board state on all clients.
-  - **Files**: Update `Rng.cs` to accept seed parameter.
+  - **Delivered**: [PR #18](https://github.com/jgreensite/SuperHexLink/pull/18) added seeded board and dice generation. [34 tests passed](https://github.com/jgreensite/SuperHexLink/actions/runs/51475628886), including repeated turns from the same seed.
+  - **Remaining**: Verify equivalent complete board state across clients.
 
 - [ ] **E5-F1-S2** Action log serialization (command pattern)
   - **AC**: All player actions are serializable. Replay from action log reproduces exact game state.
+  - **Merged**: [PR #19](https://github.com/jgreensite/SuperHexLink/pull/19) added version 1 dice and end-turn replay. [42 tests passed](https://github.com/jgreensite/SuperHexLink/actions/runs/51542206131).
+  - **In review**: [PR #22](https://github.com/jgreensite/SuperHexLink/pull/22) extends the log to six action types. [49 tests passed](https://github.com/jgreensite/SuperHexLink/actions/runs/52257760492), including a trade on prepared state and rejection of an invalid build.
+  - **Remaining**: Replay legal builds and trades from initial state. Compare ownership, resources, buildings, roads, turn, victory and subsequent dice. This depends on E9-F1-S3 and valid starting placement and resources.
 
 ### Feature 5.2: State Synchronization
 
@@ -291,7 +297,7 @@
 - [ ] **E8-F2-S1** Add MoonSharp NuGet to `CoreLogic.csproj`; replace `ExecuteScriptInternal` stub
   - **AC**: `RulesEngine` executes real Lua via MoonSharp. `return 2+2` → 4 in integration test.
   - **Files**: `CoreLogic/src/CoreLogic/CoreLogic.csproj`, `Assets/Scripts/Rules/RulesEngine.cs`
-  - **Tests**: `RulesEngineIntegrationTests.cs` with real Lua execution
+  - **Status**: MoonSharp and Lua execution landed in `f658068`. Verify `RulesEngineIntegrationTests.cs` in the Editor under #16.
 
 ---
 
@@ -299,25 +305,33 @@
 
 > **Goal**: A headless simulation framework for Monte Carlo tree search and AI evaluation.
 
-### Feature 9.1: Headless Simulation (✅ Complete)
+### Feature 9.1: Headless Simulation
 
 - [x] **E9-F1-S1** Implement `HeadlessGameState` — pure C# game state with 6 action types
 - [x] **E9-F1-S2** Implement `IGameAction` — Command pattern interface; all action types implement it
 
+- [ ] **E9-F1-S3** Generate deterministic headless corners, edges and adjacency
+  - **Scope**: Use the existing axial grid to give shared corners and edges stable identities. Populate the adjacency queries used by placement and production.
+  - **AC**: A single hex has six corners and six edges. Adjacent hexes share one edge and its two endpoints. Test boundaries and repeated generation without changing the seeded dice sequence.
+  - **Tests**: Run the CoreLogic suite without Unity. Verify the topology independently of the current partial state equality methods.
+
 ### Feature 9.2: Unity↔CoreLogic Bridge
 
 - [ ] **E9-F2-S1** Create `UnityGameStateBridge` — extract scene state to `HeadlessGameState` and apply back
-  - **AC**: `Bridge.ExtractFromScene(GameSpawner)` creates a `HeadlessGameState`. `ApplyToScene` restores it.
+  - **Status**: `53f2e6b` added both bridge methods. Verify the supported scene-state round trip in Unity under #16.
+  - **AC**: `ExtractFromScene` creates a `HeadlessGameState` from spawner state. `ApplyToScene` restores the scene state.
   - **Files**: `Assets/Scripts/Integration/UnityGameStateBridge.cs`
   - **Tests**: `Assets/Tests/Editor/UnityIntegrationTests.cs`
 
-### Feature 9.3: Missing Test Coverage
+### Feature 9.3: Editor Test Files
 
-- [ ] **E9-F3-S1** Add `RuleTimingSystemTests.cs`
-- [ ] **E9-F3-S2** Add `GameOntologyTests.cs`
-- [ ] **E9-F3-S3** Add `EconomicBalancerTests.cs`
-- [ ] **E9-F3-S4** Add `HeadlessGameStateTests.cs`
-- [ ] **E9-F3-S5** Add `IGameActionTests.cs`
+Commit `140cfe2` added these files. Editor execution remains part of #16.
+
+- [x] **E9-F3-S1** Add `RuleTimingSystemTests.cs`
+- [x] **E9-F3-S2** Add `GameOntologyTests.cs`
+- [x] **E9-F3-S3** Add `EconomicBalancerTests.cs`
+- [x] **E9-F3-S4** Add `HeadlessGameStateTests.cs`
+- [x] **E9-F3-S5** Add `IGameActionTests.cs`
 
 ---
 
@@ -328,6 +342,7 @@
 | `v0.1.0` — Core Board | Done | ✅ Hex generation, save/load, map editor |
 | `v0.2.0` — Map Editor v2 | Done | ✅ Validation, auto-repair, undo/redo |
 | `v0.3.0` — Senior Uplift | Done | ✅ Code quality, CI, docs, security, perf, onboarding |
-| `v0.4.0` — Gameplay MVP | In Progress | 🔄 E1-F2, E3, E4, E8-F1, E9-F1 (all ✅); tests + bridge pending |
-| `v0.5.0` — Lua + Bridge | Planned | ⬜ E8-F2 (MoonSharp), E9-F2 (UnityBridge), E9-F3 (missing tests) |
-| `v1.0.0` — Multiplayer | Planned | ⬜ E5 |
+| `v0.4.0` — Gameplay MVP | Implemented | Gameplay, rules and initial headless simulation |
+| `v0.5.0` — Lua + Bridge | Verification pending | Implementation and Editor tests present. Verify under #16. |
+| `v0.6.0` — Deterministic simulation | In progress | Seeded turns and replay merged. Payload review and headless topology remain. |
+| `v1.0.0` — Multiplayer | Planned | Authoritative server and lobby (E5-F2) |
