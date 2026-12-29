@@ -17,12 +17,15 @@ dotnet test CoreLogic\tests\CoreLogic.Tests\CoreLogic.Tests.csproj
 dotnet test CoreLogic\tests\CoreLogic.Tests\CoreLogic.Tests.csproj
 ```
 
-**Expected output:**
-```
-Passed!  - Failed: 0, Passed: 10, Skipped: 0, Total: 10
-```
+**Baseline by branch**
 
-### Repository Build Guard
+- `main` after PR #17 had 27 tests.
+- `production-grade-review` after PR #19 had [42 passing tests](https://github.com/jgreensite/SuperHexLink/actions/runs/51542206131).
+- PR #22 at `4754f02` had [56 passing tests](https://github.com/jgreensite/SuperHexLink/actions/runs/52459364546). The earlier [49-test run](https://github.com/jgreensite/SuperHexLink/actions/runs/52257760492) at `ab240d0` preceded seven trade resource validation cases.
+
+Use the count for the checked-out revision. The simulation tests compile production sources from `Assets/Scripts` alongside CoreLogic. A sparse checkout needs the linked files listed in `CoreLogic.Tests.csproj`.
+
+### Optional repository build guard
 
 Validate all .csproj files build:
 
@@ -30,7 +33,7 @@ Validate all .csproj files build:
 .\scripts\check-csproj-builds.cmd
 ```
 
-### Pipeline Unit Tests (Pester)
+### Optional pipeline unit tests (Pester)
 
 Validate the build scripts and pipeline logic:
 
@@ -61,7 +64,7 @@ git push --no-verify
 ### Unity EditMode Tests
 
 **Requirements:**
-- Unity 2021.3.18f1 installed
+- The Editor version pinned in `ProjectSettings/ProjectVersion.txt`
 - Unity license activated
 
 **In Unity Editor:**
@@ -101,6 +104,8 @@ git push --no-verify
 - `BaseHexStateSerializerTests.cs` - Serialization tests
 - `HexSerializerTests.cs` - List serialization tests
 - `HexStateTests.cs` - State model tests
+- `SeededSimulationTests.cs` - Reproducible boards and dice
+- `HeadlessActionReplayTests.cs` - Versioned logs and replay validation
 
 **Running specific tests:**
 ```powershell
@@ -118,7 +123,8 @@ dotnet test --filter FullyQualifiedName~HexGrid_AxialToCube
 **Framework**: Unity Test Runner (NUnit-based)
 
 **Test Files**:
-- `HexStateTests.cs` - Unity/CoreLogic integration tests
+- `UnityIntegrationTests.cs` - Scene state and simulation bridge
+- `RulesEngineIntegrationTests.cs` - Lua integration
 
 **Adding new Unity tests:**
 1. Create test file in `Assets/Tests/Editor/`
@@ -128,36 +134,18 @@ dotnet test --filter FullyQualifiedName~HexGrid_AxialToCube
 
 ## Continuous Integration
 
-### CI Workflows
+### CI workflows
 
-**Fast Checks** (`.github/workflows/ci.yml`):
-- Runs on: GitHub-hosted runners
-- Duration: ~1 minute
-- Checks:
-  1. CoreLogic build
-  2. CoreLogic tests
-  3. All .csproj builds
-  4. Test result artifacts uploaded
+The required `CoreLogic (.NET 8)` job uses `windows-latest` and `global.json`. It runs for pushes to `main` and PRs targeting `main`. The workflow uploads `TestResults/corelogic.trx` even when tests fail.
 
-**Unity Tests** (`.github/workflows/unity-selfhost-tests.yml`):
-- Runs on: Self-hosted Windows runner
-- Duration: ~5 minutes
-- Checks:
-  1. CoreLogic checks (fast-fail)
-  2. Unity compilation
-  3. Unity EditMode tests
-  4. Test results and logs uploaded
+For a PR targeting `production-grade-review`, run the same workflow manually on the reviewed branch. Verify that the run head matches the PR head.
 
-### CI Triggers
+```powershell
+$branch = git branch --show-current
+gh workflow run ci.yml --ref $branch
+```
 
-**On Push:**
-- Branches: `main`, `feature/*`
-- Both workflows run
-
-**On Pull Request:**
-- Target: `main`
-- Both workflows run
-- Must pass before merge
+The Unity EditMode workflow is manual and requires a licensed self-hosted Windows runner. Track Editor readiness under [issue #16](https://github.com/jgreensite/SuperHexLink/issues/16).
 
 ### Viewing CI Results
 
@@ -197,7 +185,7 @@ public void MethodName_Scenario_ExpectedBehavior()
 ```
 
 **Test Coverage Goals:**
-- Core logic: 90%+ coverage
+- CoreLogic coverage has an [initial target of 80%](../BACKLOG.md) and a longer-term goal of 90%. Coverage reporting is still open under E2-F1-S6.
 - Edge cases explicitly tested
 - Error conditions validated
 - Serialization round-trips verified
@@ -239,7 +227,7 @@ public void LoadTestData()
 
 **Solution**: Run from repository root:
 ```powershell
-cd D:\dev\SuperHexLink
+Set-Location (git rev-parse --show-toplevel)
 dotnet test CoreLogic\tests\CoreLogic.Tests\CoreLogic.Tests.csproj
 ```
 
@@ -317,7 +305,7 @@ For Unity performance testing:
 ### Test Code Quality
 
 Tests should be:
-- **Fast**: CoreLogic suite runs in < 100ms
+- **Fast**: Keep CoreLogic tests independent of Editor startup
 - **Isolated**: No shared state between tests
 - **Repeatable**: Same input → same output
 - **Self-validating**: Clear pass/fail

@@ -4,76 +4,36 @@
 > See [`BACKLOG.md`](../BACKLOG.md) for full Epic/Story detail and acceptance criteria.
 > See [`TODO.md`](TODO.md) for immediate tactical work items and tech debt.
 
-**Last Updated**: May 2026 (v0.5.0 complete)
+**Last updated**: 28 December 2026
 
----
+## Current work on production-grade-review
 
-## Current State
+| Area | Progress |
+|---|---|
+| CoreLogic | [PR #17](https://github.com/jgreensite/SuperHexLink/pull/17) established the required Windows .NET check on `main`. The product branch uses manual dispatch. |
+| Seeded simulation | [PR #18](https://github.com/jgreensite/SuperHexLink/pull/18) merged board and dice seeding. Verify complete cross-client state under E5-F1-S1. |
+| Action replay | [PR #19](https://github.com/jgreensite/SuperHexLink/pull/19) merged dice and end-turn replay. [PR #22](https://github.com/jgreensite/SuperHexLink/pull/22) adds build and trade payloads for review. |
+| Unity | [Issue #16](https://github.com/jgreensite/SuperHexLink/issues/16) tracks licensed Editor verification. The Unity workflow runs on demand. |
 
-| Layer | Status |
-|-------|--------|
-| CoreLogic (grid, serialization) | ✅ Complete + tested |
-| Board persistence (save/load round-trips) | ✅ Complete + tested |
-| Spawner architecture (ISpawner, services, DI) | ✅ Complete + tested |
-| Gameplay mechanics (turns, dice, resources, placement, VP) | ✅ Complete + tested |
-| Rules Engine (Lua via MoonSharp, conflict resolution, ontology) | ✅ Complete + tested |
-| Headless simulation (HeadlessGameState, IGameAction) | ✅ Complete + tested |
-| Unity↔Simulation bridge (UnityGameStateBridge) | ✅ Complete + tested |
-| GameCI / Unity EditMode CI | 🔄 Blocked on `.ulf` license secret |
+## v0.5.0 — Lua and scene integration
 
----
+The implementation is present. Fresh Editor verification remains open.
 
-## v0.5.0 — ✅ Complete
+| Item | Commit | Follow-up |
+|---|---|---|
+| MoonSharp Lua integration (E8-F2-S1) | `f658068` | Verify the integration tests. |
+| Five Editor test files (E9-F3-S1 through S5) | `140cfe2` | Run the suites in Unity. |
+| UnityGameStateBridge (E9-F2-S1) | `53f2e6b` | Verify scene-state extraction and application. |
 
-**Theme**: Wire the engine — connect Lua, bridge Unity↔CoreLogic, close test gaps.
+## v0.6.0 — Deterministic gameplay
 
-| Priority | Item | Commit | Status |
-|----------|------|--------|--------|
-| 1 | MoonSharp Lua integration (`E8-F2-S1`) | `f658068` | ✅ Done |
-| 2 | 5 missing test files (`E9-F3-S1..S5`) | `140cfe2` | ✅ Done |
-| 3 | UnityGameStateBridge (`E9-F2-S1`) | `53f2e6b` | ✅ Done |
-| 4 | GameCI Unity CI (`E2-F1-S5`) | — | 🔄 Blocked on `.ulf` |
+1. Complete review of the six-action payloads in PR #22.
+2. Generate headless board topology (E9-F1-S3). The current grid has no corners or edges, and adjacency queries return empty lists.
+3. Verify legal builds, resource production and bank trades from a reproducible starting state. Close E5-F1-S2 only when replay reproduces the complete state.
 
-**Test count delta**: 34 → 91 tests (76 unit + 14 integration + 10 integration[Lua])
+## v1.0.0 — Multiplayer
 
-**Bugs fixed** (found during 1B):
-- `IGameAction.cs`: 6× `CurrentTurn.PlayerId` → `CurrentTurn.CurrentPlayerId` (field name mismatch)
-- `IGameAction.cs`: Missing constructors on `PlaceSettlementAction`, `PlaceRoadAction`, `UpgradeToCityAction`, `BankTradeAction`
-
----
-
-## v0.6.0 — Next Release
-
-**Blocked on user action**: needs `.ulf` license file from Unity Hub.
-
-**User must do**:
-```powershell
-# Run once with real credentials — creates C:\ProgramData\Unity\Unity_lic.ulf
-& "C:\Program Files\Unity\Hub\Editor\2021.3.18f1\Editor\Unity.exe" -batchmode -nographics -quit -username "YOUR_EMAIL" -password "YOUR_PASSWORD"
-```
-
-Then add GitHub secrets:
-- `UNITY_LICENSE` — full contents of `C:\ProgramData\Unity\Unity_lic.ulf`
-- `UNITY_EMAIL` — Unity account email
-- `UNITY_PASSWORD` — Unity account password
-
-**Agent then**:
-1. Add `unity-test` job to `.github/workflows/ci.yml` using `game-ci/unity-test-runner@v4`
-2. Add `unity-build-android` and `unity-build-windows` jobs using `game-ci/unity-builder@v4` (on `v*` tags only)
-3. Upload build artifacts to GitHub Releases
-
----
-
-## v0.6.0 — GameCI + Multiplayer Foundation
-
-**Theme**: Two players on separate machines with synchronized board state.
-
-- Seed-based deterministic RNG (`E5-F1-S1`)
-- Action log serialization (`E5-F1-S2`)
-- Client-server with authoritative server (`E5-F2-S1`)
-- Lobby and matchmaking (`E5-F2-S2`)
-
----
+Authoritative server and state synchronization (E5-F2-S1), followed by lobby and matchmaking (E5-F2-S2).
 
 ## Deferred / Future
 
@@ -82,6 +42,6 @@ Then add GitHub secrets:
 | Object pooling (`E6-F1`) | Premature until profiling shows GC spikes |
 | Frustum culling / LOD (`E6-F2`) | Premature until frame rate target is missed |
 | Async save (`E3-F3-S2`) | Low priority; board is small |
-| Performance regression tests (`E7-F2-S2`) | After CI is green |
+| Performance regression tests (`E7-F2-S2`) | After a repeatable Unity performance baseline |
 | ADR-0005: Save file versioning (`E7-F4-S5`) | After save format is stable |
 | `docs/SCALING.md` (`E7-F5-S1`) | Informational; no blocker |
