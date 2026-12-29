@@ -59,7 +59,7 @@
 
 | Priority | Item | Backlog ID |
 |---|---|---|
-| High | Review [PR #22](https://github.com/jgreensite/SuperHexLink/pull/22) for versioned build and trade payloads. The [candidate passed 49 tests](https://github.com/jgreensite/SuperHexLink/actions/runs/52257760492). | E5-F1-S2 |
+| High | Review [PR #22](https://github.com/jgreensite/SuperHexLink/pull/22) for versioned build and trade payloads. The [corrected candidate passed 56 tests](https://github.com/jgreensite/SuperHexLink/actions/runs/52459364546). | E5-F1-S2 |
 | High | Generate stable corners, edges and adjacency for the headless board. | E9-F1-S3 |
 | High | Verify full state equivalence after legal placement, production and trading. | E5-F1-S1, E5-F1-S2 |
 | High | Verify licensed Editor execution under [#16](https://github.com/jgreensite/SuperHexLink/issues/16). | E2-F1-S5 |
@@ -80,4 +80,4 @@
 
 ## Verification
 
-The merged product branch has [42 passing CoreLogic tests](https://github.com/jgreensite/SuperHexLink/actions/runs/51542206131). The 49-test result belongs to the separate PR #22 candidate. Use [the testing guide](TESTING.md) to run the appropriate suite.
+The merged product branch has [42 passing CoreLogic tests](https://github.com/jgreensite/SuperHexLink/actions/runs/51542206131). PR #22 adds 14 tests to that baseline. Use [the testing guide](TESTING.md) to run the appropriate suite.

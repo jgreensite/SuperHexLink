@@ -74,7 +74,7 @@
   - **AC**: `unity-selfhost-tests.yml` runs EditMode tests and uploads results. Verify repeatable, fresh NUnit reports and accurate failure reporting before considering a required Unity check.
 
 - [ ] **E2-F1-S6** Add code coverage reporting for CoreLogic (coverlet + ReportGenerator)
-  - **AC**: Coverage report uploaded as artifact on each PR. Target: 80%+.
+  - **AC**: Upload a CoreLogic coverage report on each PR. The initial target is 80%, with a [longer-term goal of 90%](docs/TESTING.md).
   - **Files**: Update `CoreLogic/tests/CoreLogic.Tests/CoreLogic.Tests.csproj`, `.github/workflows/ci.yml`
 
 ### Feature 2.2: Developer Onboarding
@@ -205,7 +205,7 @@
 - [ ] **E5-F1-S2** Action log serialization (command pattern)
   - **AC**: All player actions are serializable. Replay from action log reproduces exact game state.
   - **Merged**: [PR #19](https://github.com/jgreensite/SuperHexLink/pull/19) added version 1 dice and end-turn replay. [42 tests passed](https://github.com/jgreensite/SuperHexLink/actions/runs/51542206131).
-  - **In review**: [PR #22](https://github.com/jgreensite/SuperHexLink/pull/22) extends the log to six action types. [49 tests passed](https://github.com/jgreensite/SuperHexLink/actions/runs/52257760492), including a trade on prepared state and rejection of an invalid build.
+  - **In review**: [PR #22](https://github.com/jgreensite/SuperHexLink/pull/22) extends the log to six action types. [56 tests passed](https://github.com/jgreensite/SuperHexLink/actions/runs/52459364546) at `4754f02`, including a trade on prepared state, rejection of an invalid build and validation of trade resource names when reading and writing logs.
   - **Remaining**: Replay legal builds and trades from initial state. Compare ownership, resources, buildings, roads, turn, victory and subsequent dice. This depends on E9-F1-S3 and valid starting placement and resources.
 
 ### Feature 5.2: State Synchronization

@@ -21,7 +21,7 @@ dotnet test CoreLogic\tests\CoreLogic.Tests\CoreLogic.Tests.csproj
 
 - `main` after PR #17 had 27 tests.
 - `production-grade-review` after PR #19 had [42 passing tests](https://github.com/jgreensite/SuperHexLink/actions/runs/51542206131).
-- PR #22 at `ab240d0` had [49 passing tests](https://github.com/jgreensite/SuperHexLink/actions/runs/52257760492).
+- PR #22 at `4754f02` had [56 passing tests](https://github.com/jgreensite/SuperHexLink/actions/runs/52459364546). The earlier [49-test run](https://github.com/jgreensite/SuperHexLink/actions/runs/52257760492) at `ab240d0` preceded seven trade resource validation cases.
 
 Use the count for the checked-out revision. The simulation tests compile production sources from `Assets/Scripts` alongside CoreLogic. A sparse checkout needs the linked files listed in `CoreLogic.Tests.csproj`.
 
@@ -185,7 +185,7 @@ public void MethodName_Scenario_ExpectedBehavior()
 ```
 
 **Test Coverage Goals:**
-- Core logic: 90%+ coverage
+- CoreLogic coverage has an [initial target of 80%](../BACKLOG.md) and a longer-term goal of 90%. Coverage reporting is still open under E2-F1-S6.
 - Edge cases explicitly tested
 - Error conditions validated
 - Serialization round-trips verified
