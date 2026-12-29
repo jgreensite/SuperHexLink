@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using CoreLogic.Models;
 using Newtonsoft.Json;
 
@@ -6,6 +7,12 @@ namespace CoreLogic.Serialization
 {
     public static class SimulationActionLogSerializer
     {
+        // Version 2 stores the exact simulation resource names in the wire format.
+        private static readonly HashSet<string> TradeResourceNames = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "Wood", "Brick", "Sheep", "Wheat", "Ore", "Gold"
+        };
+
         private static readonly JsonSerializerSettings Settings = new JsonSerializerSettings
         {
             MissingMemberHandling = MissingMemberHandling.Error,
@@ -70,8 +77,8 @@ namespace CoreLogic.Serialization
                     break;
                 case "bank_trade":
                     valid = version == 2 && !hasLocation &&
-                            !string.IsNullOrWhiteSpace(action.FromResource) &&
-                            !string.IsNullOrWhiteSpace(action.ToResource) &&
+                            TradeResourceNames.Contains(action.FromResource) &&
+                            TradeResourceNames.Contains(action.ToResource) &&
                             action.GiveAmount > 0 && action.GetAmount > 0;
                     break;
                 default:

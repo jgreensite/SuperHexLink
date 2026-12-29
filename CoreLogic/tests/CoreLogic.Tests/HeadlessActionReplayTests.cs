@@ -164,6 +164,38 @@ namespace CoreLogic.Tests
                 new[] { new BankTradeAction(0, ResourceType.Wood, ResourceType.Ore, 0, 1) }));
         }
 
+        [TestCase("Bogus", "Ore")]
+        [TestCase("Wood", "Bogus")]
+        [TestCase("0", "Ore")]
+        [TestCase("Wood", "1")]
+        [TestCase("wood", "Ore")]
+        [TestCase("Wood", "Ore ")]
+        public void Serializer_RejectsNoncanonicalTradeNamesOnReadAndWrite(string from, string to)
+        {
+            var log = HeadlessActionReplay.Record(42, 2, 3, 3,
+                new[] { new BankTradeAction(0, ResourceType.Wood, ResourceType.Ore, 4, 1) });
+            log.Actions[0].FromResource = from;
+            log.Actions[0].ToResource = to;
+
+            // Construct the incoming JSON without calling the validator under test.
+            var json = JsonConvert.SerializeObject(log);
+            Assert.Throws<ArgumentException>(() => SimulationActionLogSerializer.Deserialize(json));
+            Assert.Throws<ArgumentException>(() => SimulationActionLogSerializer.Serialize(log));
+        }
+
+        [Test]
+        public void Serializer_AcceptsAllSimulationResourceNames()
+        {
+            foreach (ResourceType resource in Enum.GetValues(typeof(ResourceType)))
+            {
+                var target = resource == ResourceType.Ore ? ResourceType.Wood : ResourceType.Ore;
+                var log = HeadlessActionReplay.Record(42, 2, 3, 3,
+                    new[] { new BankTradeAction(0, resource, target, 4, 1) });
+                var restored = SimulationActionLogSerializer.Deserialize(SimulationActionLogSerializer.Serialize(log));
+                Assert.That(restored.Actions[0].FromResource, Is.EqualTo(resource.ToString()));
+            }
+        }
+
         [Test]
         public void Record_RejectsUndefinedResource()
         {
