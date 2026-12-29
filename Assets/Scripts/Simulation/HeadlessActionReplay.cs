@@ -6,8 +6,8 @@ using CoreLogic.Serialization;
 namespace SuperHexLink.Simulation
 {
     /// <summary>
-    /// Records and replays the roll/end-turn subset of headless simulation actions.
-    /// Expanding the log to other action types requires their complete payloads.
+    /// Records and replays the existing headless simulation actions.
+    /// Turn-only logs retain version 1; build and trade payloads require version 2.
     /// </summary>
     public static class HeadlessActionReplay
     {
@@ -27,14 +27,11 @@ namespace SuperHexLink.Simulation
 
             foreach (var action in actions)
             {
-                if (!(action is RollDiceAction) && !(action is EndTurnAction))
-                    throw new NotSupportedException($"Action '{action?.ActionId}' cannot be recorded by this log version.");
+                var record = EncodeAction(action);
+                if (record.ActionId != "roll_dice" && record.ActionId != "end_turn")
+                    log.Version = 2;
 
-                log.Actions.Add(new SimulationActionRecord
-                {
-                    ActionId = action.ActionId,
-                    PlayerId = action.PlayerId
-                });
+                log.Actions.Add(record);
             }
 
             SimulationActionLogSerializer.Validate(log);
@@ -49,18 +46,7 @@ namespace SuperHexLink.Simulation
             for (int index = 0; index < log.Actions.Count; index++)
             {
                 var record = log.Actions[index];
-                IGameAction action;
-                switch (record.ActionId)
-                {
-                    case "roll_dice":
-                        action = new RollDiceAction { PlayerId = record.PlayerId };
-                        break;
-                    case "end_turn":
-                        action = new EndTurnAction { PlayerId = record.PlayerId };
-                        break;
-                    default:
-                        throw new NotSupportedException($"Action '{record.ActionId}' at index {index} is unsupported.");
-                }
+                var action = DecodeAction(record);
 
                 if (!action.IsValid(state))
                     throw new InvalidOperationException($"Action '{record.ActionId}' at index {index} is invalid for the current state.");
@@ -69,6 +55,77 @@ namespace SuperHexLink.Simulation
             }
 
             return state;
+        }
+
+        private static SimulationActionRecord EncodeAction(IGameAction action)
+        {
+            if (action == null)
+                throw new NotSupportedException("A null action cannot be recorded.");
+
+            var record = new SimulationActionRecord
+            {
+                ActionId = action.ActionId,
+                PlayerId = action.PlayerId
+            };
+
+            switch (action)
+            {
+                case RollDiceAction roll when roll.GetType() == typeof(RollDiceAction):
+                case EndTurnAction end when end.GetType() == typeof(EndTurnAction):
+                    break;
+                case PlaceSettlementAction settlement when settlement.GetType() == typeof(PlaceSettlementAction):
+                    record.CornerId = settlement.CornerId;
+                    break;
+                case UpgradeToCityAction city when city.GetType() == typeof(UpgradeToCityAction):
+                    record.CornerId = city.CornerId;
+                    break;
+                case PlaceRoadAction road when road.GetType() == typeof(PlaceRoadAction):
+                    record.EdgeId = road.EdgeId;
+                    break;
+                case BankTradeAction trade when trade.GetType() == typeof(BankTradeAction):
+                    record.FromResource = trade.FromResource.ToString();
+                    record.ToResource = trade.ToResource.ToString();
+                    ParseResource(record.FromResource);
+                    ParseResource(record.ToResource);
+                    record.GiveAmount = trade.GiveAmount;
+                    record.GetAmount = trade.GetAmount;
+                    break;
+                default:
+                    throw new NotSupportedException($"Action '{action.ActionId}' cannot be recorded.");
+            }
+
+            return record;
+        }
+
+        internal static IGameAction DecodeAction(SimulationActionRecord record)
+        {
+            switch (record.ActionId)
+            {
+                case "roll_dice":
+                    return new RollDiceAction { PlayerId = record.PlayerId };
+                case "end_turn":
+                    return new EndTurnAction { PlayerId = record.PlayerId };
+                case "place_settlement":
+                    return new PlaceSettlementAction(record.CornerId.Value, record.PlayerId);
+                case "upgrade_to_city":
+                    return new UpgradeToCityAction(record.CornerId.Value, record.PlayerId);
+                case "place_road":
+                    return new PlaceRoadAction(record.EdgeId.Value, record.PlayerId);
+                case "bank_trade":
+                    return new BankTradeAction(record.PlayerId, ParseResource(record.FromResource),
+                        ParseResource(record.ToResource), record.GiveAmount.Value, record.GetAmount.Value);
+                default:
+                    throw new NotSupportedException($"Action '{record.ActionId}' is unsupported.");
+            }
+        }
+
+        private static ResourceType ParseResource(string name)
+        {
+            if (!Enum.TryParse(name, out ResourceType resource) || !Enum.IsDefined(typeof(ResourceType), resource) ||
+                !string.Equals(resource.ToString(), name, StringComparison.Ordinal))
+                throw new ArgumentException($"Invalid resource type '{name}'.");
+
+            return resource;
         }
     }
 }
