@@ -139,13 +139,27 @@ namespace SuperHexLink.Simulation
         #region Game State Operations
 
         /// <summary>
-        /// Apply a game action to the state.
+        /// Apply a legal action. Invalid actions are rejected before changing the board or players.
         /// </summary>
         public HeadlessGameState ApplyAction(IGameAction action)
         {
-            var newState = this;  // Struct copy
-            action.Apply(ref newState);
-            return newState;
+            if (!TryApplyAction(action, out var next))
+                throw new InvalidOperationException($"Action '{action.ActionId}' is invalid for the current state.");
+
+            return next;
+        }
+
+        internal bool TryApplyAction(IGameAction action, out HeadlessGameState next)
+        {
+            if (action == null)
+                throw new ArgumentNullException(nameof(action));
+
+            next = this;
+            if (!action.IsValid(this))
+                return false;
+
+            action.Apply(ref next);
+            return true;
         }
 
         /// <summary>
