@@ -238,6 +238,29 @@ namespace CoreLogic.Tests
         }
 
         [Test]
+        public void EditedEdges_UpdateAdjacencyAndSettlementConnectivity()
+        {
+            var state = CreateFundedBoard()
+                .ApplyAction(new EndTurnAction { PlayerId = 0 })
+                .ApplyAction(new EndTurnAction { PlayerId = 1 })
+                .ApplyAction(new RollDiceAction { PlayerId = 0 });
+            var grid = state.HexGrid;
+            var settlement = new PlaceSettlementAction(0, 0);
+            Assert.That(settlement.IsValid(state), Is.False);
+
+            grid.Edges.Add(6, new EdgeData { EdgeId = 6, Corner1Id = 0, Corner2Id = 3, OwnerId = 0 });
+            Assert.That(grid.GetAdjacentCorners(0), Is.EqualTo(new[] { 1, 3, 5 }));
+            Assert.That(settlement.IsValid(state), Is.True);
+
+            grid.Edges.Remove(6);
+            grid.Edges[0] = new EdgeData { EdgeId = 0, Corner1Id = 1, Corner2Id = 3, OwnerId = 0 };
+            Assert.That(grid.GetAdjacentCorners(0), Is.EqualTo(new[] { 5 }));
+            Assert.That(grid.GetAdjacentCorners(3), Is.EqualTo(new[] { 1, 2, 4 }));
+            AssertRejectedWithoutMutation(state, settlement);
+            Assert.That(new PlaceSettlementAction(3, 0).IsValid(state), Is.True);
+        }
+
+        [Test]
         public void Production_UsesOnlyTheHexesIncidentToTheBuilding()
         {
             var state = HeadlessGameState.CreateInitialState(2, 3, 3, 42);
