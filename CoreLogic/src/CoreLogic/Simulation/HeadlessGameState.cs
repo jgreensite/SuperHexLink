@@ -305,7 +305,7 @@ namespace SuperHexLink.Simulation
                 return false;
 
             var playerState = Players[playerId];
-            var building = playerState.Buildings.GetValueOrDefault(cornerId);
+            playerState.Buildings.TryGetValue(cornerId, out var building);
             
             return building?.Type == BuildingType.Settlement;
         }
@@ -392,7 +392,7 @@ namespace SuperHexLink.Simulation
                 { ResourceType.Gold, 2.0f }     // Special currency
             };
 
-            return resources.Sum(r => r.Value * values.GetValueOrDefault(r.Key, 1.0f));
+            return resources.Sum(r => r.Value * (values.TryGetValue(r.Key, out var value) ? value : 1.0f));
         }
 
         /// <summary>
@@ -476,7 +476,7 @@ namespace SuperHexLink.Simulation
                 {8, 5/36f}, {9, 4/36f}, {10, 3/36f}, {11, 2/36f}, {12, 1/36f}
             };
 
-            return probabilities.GetValueOrDefault(number, 0f);
+            return probabilities.TryGetValue(number, out var probability) ? probability : 0f;
         }
 
         /// <summary>
@@ -581,7 +581,7 @@ namespace SuperHexLink.Simulation
 
         public override int GetHashCode()
         {
-            return HashCode.Combine(HexGrid, Players, CurrentTurn, GamePhase);
+            return (HexGrid, Players, CurrentTurn, GamePhase).GetHashCode();
         }
 
         #endregion
@@ -672,7 +672,7 @@ namespace SuperHexLink.Simulation
 
         public override int GetHashCode()
         {
-            return HashCode.Combine(Hexes, Corners, Edges);
+            return (Hexes, Corners, Edges).GetHashCode();
         }
     }
 
@@ -697,7 +697,7 @@ namespace SuperHexLink.Simulation
 
         public override int GetHashCode()
         {
-            return HashCode.Combine(HexId, ResourceType, ProductionNumber);
+            return (HexId, ResourceType, ProductionNumber).GetHashCode();
         }
     }
 
@@ -719,7 +719,7 @@ namespace SuperHexLink.Simulation
 
         public override int GetHashCode()
         {
-            return HashCode.Combine(CornerId, OwnerId, BuildingType);
+            return (CornerId, OwnerId, BuildingType).GetHashCode();
         }
     }
 
@@ -743,7 +743,7 @@ namespace SuperHexLink.Simulation
 
         public override int GetHashCode()
         {
-            return HashCode.Combine(EdgeId, OwnerId, Corner1Id, Corner2Id);
+            return (EdgeId, OwnerId, Corner1Id, Corner2Id).GetHashCode();
         }
     }
 
@@ -775,7 +775,7 @@ namespace SuperHexLink.Simulation
 
         public override int GetHashCode()
         {
-            return HashCode.Combine(PlayerId, Resources, Buildings, VictoryPoints, ArmySize);
+            return (PlayerId, Resources, Buildings, VictoryPoints, ArmySize).GetHashCode();
         }
     }
 
@@ -801,7 +801,7 @@ namespace SuperHexLink.Simulation
 
         public override int GetHashCode()
         {
-            return HashCode.Combine(BuildingId, Type, LocationId);
+            return (BuildingId, Type, LocationId).GetHashCode();
         }
     }
 
@@ -824,7 +824,7 @@ namespace SuperHexLink.Simulation
 
         public override int GetHashCode()
         {
-            return HashCode.Combine(RoadId, LocationId);
+            return (RoadId, LocationId).GetHashCode();
         }
     }
 
@@ -848,7 +848,7 @@ namespace SuperHexLink.Simulation
 
         public override int GetHashCode()
         {
-            return HashCode.Combine(CurrentPlayerId, TurnNumber, Phase, DiceRoll);
+            return (CurrentPlayerId, TurnNumber, Phase, DiceRoll).GetHashCode();
         }
     }
 
@@ -872,7 +872,7 @@ namespace SuperHexLink.Simulation
 
         public override int GetHashCode()
         {
-            return HashCode.Combine(VictoryThreshold, Winners);
+            return (VictoryThreshold, Winners).GetHashCode();
         }
     }
 
@@ -894,7 +894,7 @@ namespace SuperHexLink.Simulation
 
         public override int GetHashCode()
         {
-            return HashCode.Combine(TotalResourcesProduced, TotalBuildingsConstructed, EconomicCycles);
+            return (TotalResourcesProduced, TotalBuildingsConstructed, EconomicCycles).GetHashCode();
         }
     }
 
