@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using CoreLogic.Grid;
+using CoreLogic.Models;
 using FDL.Library.Numeric;
 
 namespace SuperHexLink.Simulation
@@ -15,6 +16,9 @@ namespace SuperHexLink.Simulation
         // The random stream is copied by value with the simulation state.
         // A null value allows existing externally constructed states to remain usable.
         private SeededRandom? _random;
+
+        // Older callers and v1/v2 logs can end a turn without advancing each phase.
+        internal bool RequiresEndPhase { get; private set; }
 
         #region Core Game State
 
@@ -57,11 +61,18 @@ namespace SuperHexLink.Simulation
         /// </summary>
         public static HeadlessGameState CreateInitialState(int playerCount, int gridWidth, int gridHeight, int? seed = null)
         {
+            return CreateInitialState(playerCount, gridWidth, gridHeight, seed, null);
+        }
+
+        public static HeadlessGameState CreateInitialState(
+            int playerCount, int gridWidth, int gridHeight, int? seed, SimulationOpening opening)
+        {
             var random = new SeededRandom(seed ?? new Random().Next());
             var state = new HeadlessGameState
             {
                 HexGrid = HexGridData.CreateRandomGrid(gridWidth, gridHeight, ref random),
-                Players = CreateInitialPlayers(playerCount),
+                Players = CreateInitialPlayers(playerCount, opening ?? SimulationOpening.Empty),
+                RequiresEndPhase = opening != null,
                 CurrentTurn = new TurnState
                 {
                     CurrentPlayerId = 0,
@@ -98,7 +109,7 @@ namespace SuperHexLink.Simulation
         /// <summary>
         /// Create initial player states.
         /// </summary>
-        private static Dictionary<int, PlayerState> CreateInitialPlayers(int playerCount)
+        private static Dictionary<int, PlayerState> CreateInitialPlayers(int playerCount, SimulationOpening opening)
         {
             var players = new Dictionary<int, PlayerState>();
             
@@ -107,7 +118,7 @@ namespace SuperHexLink.Simulation
                 players[i] = new PlayerState
                 {
                     PlayerId = i,
-                    Resources = CreateInitialResources(),
+                    Resources = opening.CreateInventory(),
                     Buildings = new Dictionary<int, BuildingState>(),
                     Roads = new Dictionary<int, RoadState>(),
                     VictoryPoints = 0,
@@ -116,22 +127,6 @@ namespace SuperHexLink.Simulation
             }
 
             return players;
-        }
-
-        /// <summary>
-        /// Create initial resource allocation.
-        /// </summary>
-        private static Dictionary<ResourceType, int> CreateInitialResources()
-        {
-            return new Dictionary<ResourceType, int>
-            {
-                { ResourceType.Wood, 0 },
-                { ResourceType.Brick, 0 },
-                { ResourceType.Sheep, 0 },
-                { ResourceType.Wheat, 0 },
-                { ResourceType.Ore, 0 },
-                { ResourceType.Gold, 0 }
-            };
         }
 
         #endregion
@@ -166,10 +161,12 @@ namespace SuperHexLink.Simulation
                 case TurnPhase.Build:
                     moves.AddRange(GetValidBuildingMoves(currentPlayerId, playerState));
                     moves.AddRange(GetValidRoadMoves(currentPlayerId));
+                    moves.Add(new AdvancePhaseAction { PlayerId = currentPlayerId });
                     break;
 
                 case TurnPhase.Trade:
                     moves.AddRange(GetValidTradeMoves(currentPlayerId, playerState));
+                    moves.Add(new AdvancePhaseAction { PlayerId = currentPlayerId });
                     break;
 
                 case TurnPhase.End:
@@ -230,15 +227,13 @@ namespace SuperHexLink.Simulation
         {
             var moves = new List<IGameAction>();
 
-            // Bank trades (4:1)
-            foreach (var resource in playerState.Resources.Where(r => r.Value >= 4))
+            foreach (var resource in playerState.Resources.Where(r => r.Value >= BankTradeAction.DefaultRate))
             {
                 foreach (var targetResource in (ResourceType[])Enum.GetValues(typeof(ResourceType)))
                 {
-                    if (targetResource != resource.Key)
-                    {
-                        moves.Add(new BankTradeAction(playerId, resource.Key, targetResource, 4, 1));
-                    }
+                    var trade = new BankTradeAction(playerId, resource.Key, targetResource, BankTradeAction.DefaultRate, 1);
+                    if (trade.IsValid(this))
+                        moves.Add(trade);
                 }
             }
 
@@ -428,6 +423,7 @@ namespace SuperHexLink.Simulation
             return new HeadlessGameState
             {
                 _random = _random,
+                RequiresEndPhase = RequiresEndPhase,
                 HexGrid = HexGrid.Clone(),
                 Players = Players.ToDictionary(pair => pair.Key, pair => pair.Value.Clone()),
                 CurrentTurn = new TurnState

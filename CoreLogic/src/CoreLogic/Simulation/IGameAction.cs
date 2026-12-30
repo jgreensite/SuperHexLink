@@ -137,7 +137,7 @@ namespace SuperHexLink.Simulation
                     var playerResources = state.Players[result.PlayerId].Resources;
                     if (playerResources.ContainsKey(result.ResourceType))
                     {
-                        playerResources[result.ResourceType] += result.Amount;
+                        playerResources[result.ResourceType] = checked(playerResources[result.ResourceType] + result.Amount);
                         var eco0 = state.EconomicState;
                         eco0.TotalResourcesProduced += result.Amount;
                         state.EconomicState = eco0;
@@ -428,6 +428,8 @@ namespace SuperHexLink.Simulation
     /// </summary>
     public class BankTradeAction : IGameAction
     {
+        internal const int DefaultRate = 4;
+
         public BankTradeAction() { }
         public BankTradeAction(int playerId, ResourceType fromResource, ResourceType toResource, int giveAmount, int getAmount)
         {
@@ -482,8 +484,9 @@ namespace SuperHexLink.Simulation
 
             var playerState = state.Players[PlayerId];
             
-            return playerState.Resources.ContainsKey(FromResource) && 
-                   playerState.Resources[FromResource] >= GiveAmount;
+            return FromResource != ToResource && GiveAmount == DefaultRate && GetAmount == 1 &&
+                   playerState.Resources.TryGetValue(FromResource, out int available) && available >= GiveAmount &&
+                   playerState.Resources.TryGetValue(ToResource, out int received) && received < int.MaxValue;
         }
 
         public string GetDescription()
@@ -508,6 +511,40 @@ namespace SuperHexLink.Simulation
             // Trade value depends on current needs (simplified)
             return 3.0f;
         }
+    }
+
+    /// <summary>
+    /// Finish building or trading without consuming a roll or changing the active player.
+    /// </summary>
+    public sealed class AdvancePhaseAction : IGameAction
+    {
+        public string ActionId => "advance_phase";
+        public int PlayerId { get; set; }
+        public ActionType Type => ActionType.System;
+        public Dictionary<ResourceType, int> ResourceCost => new Dictionary<ResourceType, int>();
+        public float Priority => 0.5f;
+
+        public bool IsValid(HeadlessGameState state)
+        {
+            return state.CurrentTurn.CurrentPlayerId == PlayerId &&
+                   (state.CurrentTurn.Phase == TurnPhase.Build || state.CurrentTurn.Phase == TurnPhase.Trade);
+        }
+
+        public void Apply(ref HeadlessGameState state)
+        {
+            if (!IsValid(state))
+                throw new InvalidOperationException("Only the active player can finish building or trading.");
+
+            var turn = state.CurrentTurn;
+            turn.Phase = turn.Phase == TurnPhase.Build ? TurnPhase.Trade : TurnPhase.End;
+            state.CurrentTurn = turn;
+        }
+
+        public string GetDescription() => $"Player {PlayerId} advances the phase";
+
+        public IGameAction Clone() => new AdvancePhaseAction { PlayerId = PlayerId };
+
+        public float EstimateValue(HeadlessGameState state) => 1.0f;
     }
 
     /// <summary>
@@ -547,7 +584,8 @@ namespace SuperHexLink.Simulation
 
         public bool IsValid(HeadlessGameState state)
         {
-            return state.CurrentTurn.CurrentPlayerId == PlayerId;
+            return state.CurrentTurn.CurrentPlayerId == PlayerId &&
+                   (!state.RequiresEndPhase || state.CurrentTurn.Phase == TurnPhase.End);
         }
 
         public string GetDescription()

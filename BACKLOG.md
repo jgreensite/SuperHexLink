@@ -206,7 +206,7 @@
   - **AC**: All player actions are serializable. Replay from action log reproduces exact game state.
   - **Merged**: [PR #19](https://github.com/jgreensite/SuperHexLink/pull/19) added version 1 dice and end-turn replay. [42 tests passed](https://github.com/jgreensite/SuperHexLink/actions/runs/51542206131).
   - **Merged**: [PR #22](https://github.com/jgreensite/SuperHexLink/pull/22) extends the log to six action types. [56 tests passed](https://github.com/jgreensite/SuperHexLink/actions/runs/52459364546) at `4754f02`, including a trade on prepared state, rejection of an invalid build and validation of trade resource names when reading and writing logs.
-  - **Remaining**: Replay legal builds and trades from initial state. Compare ownership, resources, buildings, roads, turn, victory and subsequent dice. The board topology is available. Legal play still needs starting placement, resources and a transition from build to trade.
+  - **Verification**: Version 3 records an explicit opening inventory and phase transitions. The seeded scenario builds a settlement and road, upgrades to a city, trades and produces resources. The replay test compares public state, adjacency and subsequent dice. Independent review and hosted verification are pending.
 
 ### Feature 5.2: State Synchronization
 

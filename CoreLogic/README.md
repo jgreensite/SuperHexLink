@@ -44,6 +44,14 @@ CoreLogic/
 - `HexGridData` assigns IDs in axial order. For a given board shape, IDs are independent of resources and seed.
 - `IGameAction` and `HeadlessActionReplay` use the same build rules as move generation.
 
+### Replay formats
+
+Version 1 records rolls and turn endings. Version 2 adds build and trade payloads. Both retain the original empty inventory and allow ending a turn directly after a roll.
+
+Version 3 records a `SimulationOpening` with six nonnegative resource counts for each player. Each player receives an independent copy of the same inventory. Starting placements are ordinary build actions. Use the same opening for `HeadlessGameState.CreateInitialState` and `HeadlessActionReplay.Record`. Recording an `AdvancePhaseAction` without an opening writes an explicit zero inventory.
+
+For version 3, roll, build, advance to trade, trade, advance to end and end the turn. Building and trading are optional. The default bank exchange is four units of one resource for one unit of a different resource. The serializer checks the log structure and replay checks legality against the evolving state.
+
 ## Building and Testing
 
 ### Build

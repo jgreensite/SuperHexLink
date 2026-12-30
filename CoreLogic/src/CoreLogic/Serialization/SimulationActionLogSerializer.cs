@@ -7,7 +7,7 @@ namespace CoreLogic.Serialization
 {
     public static class SimulationActionLogSerializer
     {
-        // Version 2 stores the exact simulation resource names in the wire format.
+        // Versions 2 and 3 store the exact simulation resource names in the wire format.
         private static readonly HashSet<string> TradeResourceNames = new HashSet<string>(StringComparer.Ordinal)
         {
             "Wood", "Brick", "Sheep", "Wheat", "Ore", "Gold"
@@ -36,8 +36,10 @@ namespace CoreLogic.Serialization
         {
             if (log == null)
                 throw new ArgumentNullException(nameof(log));
-            if (log.Version != 1 && log.Version != 2)
+            if (log.Version < 1 || log.Version > 3)
                 throw new ArgumentException($"Unsupported simulation action log version {log.Version}.", nameof(log));
+            if ((log.Version == 3) != (log.Opening != null))
+                throw new ArgumentException("An opening is required for version 3 and forbidden in older logs.", nameof(log));
             if (log.PlayerCount <= 0 || log.GridWidth <= 0 || log.GridHeight <= 0 ||
                 (long)log.GridWidth * log.GridHeight > int.MaxValue)
                 throw new ArgumentException("Invalid simulation starting dimensions.", nameof(log));
@@ -68,15 +70,18 @@ namespace CoreLogic.Serialization
                 case "end_turn":
                     valid = !hasLocation && !hasTrade;
                     break;
+                case "advance_phase":
+                    valid = version == 3 && !hasLocation && !hasTrade;
+                    break;
                 case "place_settlement":
                 case "upgrade_to_city":
-                    valid = version == 2 && action.CornerId >= 0 && !action.EdgeId.HasValue && !hasTrade;
+                    valid = version >= 2 && action.CornerId >= 0 && !action.EdgeId.HasValue && !hasTrade;
                     break;
                 case "place_road":
-                    valid = version == 2 && action.EdgeId >= 0 && !action.CornerId.HasValue && !hasTrade;
+                    valid = version >= 2 && action.EdgeId >= 0 && !action.CornerId.HasValue && !hasTrade;
                     break;
                 case "bank_trade":
-                    valid = version == 2 && !hasLocation &&
+                    valid = version >= 2 && !hasLocation &&
                             TradeResourceNames.Contains(action.FromResource) &&
                             TradeResourceNames.Contains(action.ToResource) &&
                             action.GiveAmount > 0 && action.GetAmount > 0;

@@ -23,6 +23,9 @@ namespace CoreLogic.Models
         [JsonProperty("gridHeight", Required = Required.Always)]
         public int GridHeight { get; set; }
 
+        [JsonProperty("opening", NullValueHandling = NullValueHandling.Ignore)]
+        public SimulationOpening Opening { get; set; }
+
         [JsonProperty("actions", Required = Required.Always)]
         public List<SimulationActionRecord> Actions { get; set; } = new List<SimulationActionRecord>();
     }
