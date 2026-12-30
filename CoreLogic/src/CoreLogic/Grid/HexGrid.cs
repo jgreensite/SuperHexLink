@@ -29,6 +29,20 @@ namespace CoreLogic.Grid
             }
         }
 
+        // Each vertex is the centroid of three neighboring hex centers. Use three
+        // times its axial coordinates so boundary vertices also have exact integer keys.
+        internal static IEnumerable<AxialCoord> GetCornerKeys(AxialCoord center)
+        {
+            for (int i = 0; i < Directions.Length; i++)
+            {
+                var (firstQ, firstR) = Directions[i];
+                var (secondQ, secondR) = Directions[(i + 1) % Directions.Length];
+                yield return new AxialCoord(
+                    3 * center.Q + firstQ + secondQ,
+                    3 * center.R + firstR + secondR);
+            }
+        }
+
         public static (int X, int Y, int Z) AxialToCube(AxialCoord a)
         {
             var x = a.Q;

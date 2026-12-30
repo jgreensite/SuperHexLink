@@ -205,8 +205,8 @@
 - [ ] **E5-F1-S2** Action log serialization (command pattern)
   - **AC**: All player actions are serializable. Replay from action log reproduces exact game state.
   - **Merged**: [PR #19](https://github.com/jgreensite/SuperHexLink/pull/19) added version 1 dice and end-turn replay. [42 tests passed](https://github.com/jgreensite/SuperHexLink/actions/runs/51542206131).
-  - **In review**: [PR #22](https://github.com/jgreensite/SuperHexLink/pull/22) extends the log to six action types. [56 tests passed](https://github.com/jgreensite/SuperHexLink/actions/runs/52459364546) at `4754f02`, including a trade on prepared state, rejection of an invalid build and validation of trade resource names when reading and writing logs.
-  - **Remaining**: Replay legal builds and trades from initial state. Compare ownership, resources, buildings, roads, turn, victory and subsequent dice. This depends on E9-F1-S3 and valid starting placement and resources.
+  - **Merged**: [PR #22](https://github.com/jgreensite/SuperHexLink/pull/22) extends the log to six action types. [56 tests passed](https://github.com/jgreensite/SuperHexLink/actions/runs/52459364546) at `4754f02`, including a trade on prepared state, rejection of an invalid build and validation of trade resource names when reading and writing logs.
+  - **Remaining**: Replay legal builds and trades from initial state. Compare ownership, resources, buildings, roads, turn, victory and subsequent dice. The board topology is available. Legal play still needs starting placement, resources and a transition from build to trade.
 
 ### Feature 5.2: State Synchronization
 
@@ -310,7 +310,7 @@
 - [x] **E9-F1-S1** Implement `HeadlessGameState` — pure C# game state with 6 action types
 - [x] **E9-F1-S2** Implement `IGameAction` — Command pattern interface; all action types implement it
 
-- [ ] **E9-F1-S3** Generate deterministic headless corners, edges and adjacency
+- [x] **E9-F1-S3** Generate deterministic headless corners, edges and adjacency
   - **Scope**: Use the existing axial grid to give shared corners and edges stable identities. Populate the adjacency queries used by placement and production.
   - **AC**: A single hex has six corners and six edges. Adjacent hexes share one edge and its two endpoints. Test boundaries and repeated generation without changing the seeded dice sequence.
   - **Tests**: Run the CoreLogic suite without Unity. Verify the topology independently of the current partial state equality methods.

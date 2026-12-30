@@ -4,7 +4,7 @@
 > See [`BACKLOG.md`](../BACKLOG.md) for full Epic/Story detail and acceptance criteria.
 > See [`TODO.md`](TODO.md) for immediate tactical work items and tech debt.
 
-**Last updated**: 28 December 2026
+**Last updated**: 30 December 2026
 
 ## Current work on production-grade-review
 
@@ -12,7 +12,7 @@
 |---|---|
 | CoreLogic | [PR #17](https://github.com/jgreensite/SuperHexLink/pull/17) established the required Windows .NET check on `main`. The product branch uses manual dispatch. |
 | Seeded simulation | [PR #18](https://github.com/jgreensite/SuperHexLink/pull/18) merged board and dice seeding. Verify complete cross-client state under E5-F1-S1. |
-| Action replay | [PR #19](https://github.com/jgreensite/SuperHexLink/pull/19) merged dice and end-turn replay. [PR #22](https://github.com/jgreensite/SuperHexLink/pull/22) adds build and trade payloads for review. |
+| Action replay | [PR #19](https://github.com/jgreensite/SuperHexLink/pull/19) merged dice and end-turn replay. [PR #22](https://github.com/jgreensite/SuperHexLink/pull/22) merged build and trade payloads. |
 | Unity | [Issue #16](https://github.com/jgreensite/SuperHexLink/issues/16) tracks licensed Editor verification. The Unity workflow runs on demand. |
 
 ## v0.5.0 — Lua and scene integration
@@ -27,9 +27,9 @@ The implementation is present. Fresh Editor verification remains open.
 
 ## v0.6.0 — Deterministic gameplay
 
-1. Complete review of the six-action payloads in PR #22.
-2. Generate headless board topology (E9-F1-S3). The current grid has no corners or edges, and adjacency queries return empty lists.
-3. Verify legal builds, resource production and bank trades from a reproducible starting state. Close E5-F1-S2 only when replay reproduces the complete state.
+1. Define starting placement and resources, then add a legal transition from build to trade. The headless grid now provides shared corners, edges and adjacency (E9-F1-S3).
+2. Verify legal builds, production and bank trades from initial state. Close E5-F1-S2 only when replay reproduces the complete state and subsequent dice.
+3. Specify a multi-zone board layout and verify seeded generation, validation and serialization before implementing rules of play.
 
 ## v1.0.0 — Multiplayer
 

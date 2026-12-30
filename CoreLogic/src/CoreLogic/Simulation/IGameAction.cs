@@ -217,11 +217,11 @@ namespace SuperHexLink.Simulation
             };
 
             // Update corner ownership
-            if (state.HexGrid.Corners.ContainsKey(CornerId))
+            if (state.HexGrid.Corners.TryGetValue(CornerId, out var corner))
             {
-                var corner = state.HexGrid.Corners[CornerId];
                 corner.OwnerId = PlayerId;
                 corner.BuildingType = BuildingType.Settlement;
+                state.HexGrid.Corners[CornerId] = corner;
             }
 
             // Update victory points
@@ -233,29 +233,8 @@ namespace SuperHexLink.Simulation
 
         public bool IsValid(HeadlessGameState state)
         {
-            if (state.CurrentTurn.Phase != TurnPhase.Build || 
-                state.CurrentTurn.CurrentPlayerId != PlayerId)
-                return false;
-
-            if (!state.Players.ContainsKey(PlayerId))
-                return false;
-
-            var playerState = state.Players[PlayerId];
-            
-            // Check resource cost
-            foreach (var cost in ResourceCost)
-            {
-                if (!playerState.Resources.ContainsKey(cost.Key) || 
-                    playerState.Resources[cost.Key] < cost.Value)
-                    return false;
-            }
-
-            // Check placement validity (simplified)
-            if (!state.HexGrid.Corners.ContainsKey(CornerId))
-                return false;
-
-            var corner = state.HexGrid.Corners[CornerId];
-            return corner.OwnerId == -1;  // Unoccupied
+            return BuildRules.CanAfford(state, PlayerId, ResourceCost) &&
+                   BuildRules.CanPlaceSettlement(state, CornerId, PlayerId);
         }
 
         public string GetDescription()
@@ -324,10 +303,10 @@ namespace SuperHexLink.Simulation
             };
 
             // Update edge ownership
-            if (state.HexGrid.Edges.ContainsKey(EdgeId))
+            if (state.HexGrid.Edges.TryGetValue(EdgeId, out var edge))
             {
-                var edge = state.HexGrid.Edges[EdgeId];
                 edge.OwnerId = PlayerId;
+                state.HexGrid.Edges[EdgeId] = edge;
             }
 
             var eco2 = state.EconomicState;
@@ -337,29 +316,8 @@ namespace SuperHexLink.Simulation
 
         public bool IsValid(HeadlessGameState state)
         {
-            if (state.CurrentTurn.Phase != TurnPhase.Build || 
-                state.CurrentTurn.CurrentPlayerId != PlayerId)
-                return false;
-
-            if (!state.Players.ContainsKey(PlayerId))
-                return false;
-
-            var playerState = state.Players[PlayerId];
-            
-            // Check resource cost
-            foreach (var cost in ResourceCost)
-            {
-                if (!playerState.Resources.ContainsKey(cost.Key) || 
-                    playerState.Resources[cost.Key] < cost.Value)
-                    return false;
-            }
-
-            // Check placement validity (simplified)
-            if (!state.HexGrid.Edges.ContainsKey(EdgeId))
-                return false;
-
-            var edge = state.HexGrid.Edges[EdgeId];
-            return edge.OwnerId == -1;  // Unoccupied
+            return BuildRules.CanAfford(state, PlayerId, ResourceCost) &&
+                   BuildRules.CanPlaceRoad(state, EdgeId, PlayerId);
         }
 
         public string GetDescription()
@@ -427,10 +385,10 @@ namespace SuperHexLink.Simulation
                 building.Type = BuildingType.City;
                 
                 // Update corner
-                if (state.HexGrid.Corners.ContainsKey(CornerId))
+                if (state.HexGrid.Corners.TryGetValue(CornerId, out var corner))
                 {
-                    var corner = state.HexGrid.Corners[CornerId];
                     corner.BuildingType = BuildingType.City;
+                    state.HexGrid.Corners[CornerId] = corner;
                 }
 
                 // Update victory points (city = 2 VP, settlement = 1 VP, so +1 VP)
@@ -440,28 +398,8 @@ namespace SuperHexLink.Simulation
 
         public bool IsValid(HeadlessGameState state)
         {
-            if (state.CurrentTurn.Phase != TurnPhase.Build || 
-                state.CurrentTurn.CurrentPlayerId != PlayerId)
-                return false;
-
-            if (!state.Players.ContainsKey(PlayerId))
-                return false;
-
-            var playerState = state.Players[PlayerId];
-            
-            // Check resource cost
-            foreach (var cost in ResourceCost)
-            {
-                if (!playerState.Resources.ContainsKey(cost.Key) || 
-                    playerState.Resources[cost.Key] < cost.Value)
-                    return false;
-            }
-
-            // Check if settlement exists at corner
-            var building = playerState.Buildings.Values
-                .FirstOrDefault(b => b.LocationId == CornerId && b.Type == BuildingType.Settlement);
-            
-            return building != null;
+            return BuildRules.CanAfford(state, PlayerId, ResourceCost) &&
+                   BuildRules.CanUpgradeToCity(state, CornerId, PlayerId);
         }
 
         public string GetDescription()

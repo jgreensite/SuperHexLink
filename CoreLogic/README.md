@@ -38,6 +38,12 @@ CoreLogic/
 - `BaseHexStateSerializer` - JSON serialization for BaseHexState
 - `HexSerializer` - List serialization utilities
 
+### Headless simulation (`SuperHexLink.Simulation`)
+
+- `HeadlessGameState` generates the board, shared corners and edges, and seeded dice.
+- `HexGridData` assigns IDs in axial order. For a given board shape, IDs are independent of resources and seed.
+- `IGameAction` and `HeadlessActionReplay` use the same build rules as move generation.
+
 ## Building and Testing
 
 ### Build

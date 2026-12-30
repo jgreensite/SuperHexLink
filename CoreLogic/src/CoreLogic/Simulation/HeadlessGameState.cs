@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using CoreLogic.Grid;
 using FDL.Library.Numeric;
 
 namespace SuperHexLink.Simulation
@@ -159,12 +160,12 @@ namespace SuperHexLink.Simulation
             switch (CurrentTurn.Phase)
             {
                 case TurnPhase.Roll:
-                    moves.Add(new RollDiceAction());
+                    moves.Add(new RollDiceAction { PlayerId = currentPlayerId });
                     break;
 
                 case TurnPhase.Build:
                     moves.AddRange(GetValidBuildingMoves(currentPlayerId, playerState));
-                    moves.AddRange(GetValidRoadMoves(currentPlayerId, playerState));
+                    moves.AddRange(GetValidRoadMoves(currentPlayerId));
                     break;
 
                 case TurnPhase.Trade:
@@ -172,7 +173,7 @@ namespace SuperHexLink.Simulation
                     break;
 
                 case TurnPhase.End:
-                    moves.Add(new EndTurnAction());
+                    moves.Add(new EndTurnAction { PlayerId = currentPlayerId });
                     break;
             }
 
@@ -189,19 +190,17 @@ namespace SuperHexLink.Simulation
             // Check settlement placements
             foreach (var corner in HexGrid.Corners.Values.Where(c => c.OwnerId == -1))
             {
-                if (CanPlaceSettlement(corner.CornerId, playerId))
-                {
-                    moves.Add(new PlaceSettlementAction(corner.CornerId, playerId));
-                }
+                var action = new PlaceSettlementAction(corner.CornerId, playerId);
+                if (action.IsValid(this))
+                    moves.Add(action);
             }
 
             // Check city upgrades
             foreach (var settlement in playerState.Buildings.Values.Where(b => b.Type == BuildingType.Settlement))
             {
-                if (CanUpgradeToCity(settlement.LocationId, playerId))
-                {
-                    moves.Add(new UpgradeToCityAction(settlement.LocationId, playerId));
-                }
+                var action = new UpgradeToCityAction(settlement.LocationId, playerId);
+                if (action.IsValid(this))
+                    moves.Add(action);
             }
 
             return moves;
@@ -210,16 +209,15 @@ namespace SuperHexLink.Simulation
         /// <summary>
         /// Get valid road moves for a player.
         /// </summary>
-        private List<IGameAction> GetValidRoadMoves(int playerId, PlayerState playerState)
+        private List<IGameAction> GetValidRoadMoves(int playerId)
         {
             var moves = new List<IGameAction>();
 
             foreach (var edge in HexGrid.Edges.Values.Where(e => e.OwnerId == -1))
             {
-                if (CanPlaceRoad(edge.EdgeId, playerId))
-                {
-                    moves.Add(new PlaceRoadAction(edge.EdgeId, playerId));
-                }
+                var action = new PlaceRoadAction(edge.EdgeId, playerId);
+                if (action.IsValid(this))
+                    moves.Add(action);
             }
 
             return moves;
@@ -248,95 +246,6 @@ namespace SuperHexLink.Simulation
             // For now, just bank trades
 
             return moves;
-        }
-
-        #endregion
-
-        #region Validation Methods
-
-        /// <summary>
-        /// Check if settlement can be placed at corner.
-        /// </summary>
-        private bool CanPlaceSettlement(int cornerId, int playerId)
-        {
-            if (!HexGrid.Corners.ContainsKey(cornerId))
-                return false;
-
-            var corner = HexGrid.Corners[cornerId];
-            if (corner.OwnerId != -1)
-                return false;
-
-            // Check distance rule (2+ edges from other settlements)
-            var adjacentCorners = HexGrid.GetAdjacentCorners(cornerId);
-            foreach (var adjacentCornerId in adjacentCorners)
-            {
-                if (HexGrid.Corners.ContainsKey(adjacentCornerId))
-                {
-                    var adjacentCorner = HexGrid.Corners[adjacentCornerId];
-                    if (adjacentCorner.OwnerId != -1)
-                        return false;
-                }
-            }
-
-            // Check road connectivity (not for initial placement)
-            if (CurrentTurn.TurnNumber > 2)
-            {
-                var connectedEdges = HexGrid.Edges.Values
-                    .Where(e => (e.Corner1Id == cornerId || e.Corner2Id == cornerId) && e.OwnerId == playerId)
-                    .ToList();
-
-                if (!connectedEdges.Any())
-                    return false;
-            }
-
-            return true;
-        }
-
-        /// <summary>
-        /// Check if city can be upgraded at corner.
-        /// </summary>
-        private bool CanUpgradeToCity(int cornerId, int playerId)
-        {
-            if (!HexGrid.Corners.ContainsKey(cornerId))
-                return false;
-
-            var corner = HexGrid.Corners[cornerId];
-            if (corner.OwnerId != playerId)
-                return false;
-
-            var playerState = Players[playerId];
-            playerState.Buildings.TryGetValue(cornerId, out var building);
-            
-            return building?.Type == BuildingType.Settlement;
-        }
-
-        /// <summary>
-        /// Check if road can be placed at edge.
-        /// </summary>
-        private bool CanPlaceRoad(int edgeId, int playerId)
-        {
-            if (!HexGrid.Edges.ContainsKey(edgeId))
-                return false;
-
-            var edge = HexGrid.Edges[edgeId];
-            if (edge.OwnerId != -1)
-                return false;
-
-            // Check connectivity to player's network
-            var corner1Connected = HexGrid.Corners.ContainsKey(edge.Corner1Id) && 
-                                 HexGrid.Corners[edge.Corner1Id].OwnerId == playerId;
-            var corner2Connected = HexGrid.Corners.ContainsKey(edge.Corner2Id) && 
-                                 HexGrid.Corners[edge.Corner2Id].OwnerId == playerId;
-
-            // Check road connectivity
-            var road1Connected = HexGrid.Edges.Values
-                .Any(e => e.OwnerId == playerId && 
-                         (e.Corner1Id == edge.Corner1Id || e.Corner2Id == edge.Corner1Id));
-            var road2Connected = HexGrid.Edges.Values
-                .Any(e => e.OwnerId == playerId && 
-                         (e.Corner1Id == edge.Corner2Id || e.Corner2Id == edge.Corner2Id));
-
-            return corner1Connected || corner2Connected || road1Connected || road2Connected;
         }
 
         #endregion
@@ -594,6 +503,9 @@ namespace SuperHexLink.Simulation
     /// </summary>
     public struct HexGridData
     {
+        // The incident IDs are built once, shared by clones and never exposed for mutation.
+        private Dictionary<int, (List<int> Hexes, List<int> Edges)> _incidence;
+
         public Dictionary<int, HexData> Hexes { get; set; }
         public Dictionary<int, CornerData> Corners { get; set; }
         public Dictionary<int, EdgeData> Edges { get; set; }
@@ -633,16 +545,63 @@ namespace SuperHexLink.Simulation
                 }
             }
 
-            // Generate corners and edges (simplified)
-            // In a full implementation, this would properly calculate hex adjacency
+            grid.GenerateTopology();
 
             return grid;
+        }
+
+        private void GenerateTopology()
+        {
+            var cornerIds = new Dictionary<AxialCoord, int>();
+            var endpoints = new HashSet<(int, int)>();
+            _incidence = new Dictionary<int, (List<int>, List<int>)>();
+
+            // Assign IDs in axial order, independent of dictionary iteration and the seed.
+            foreach (var hex in Hexes.Values.OrderBy(h => h.Q).ThenBy(h => h.R))
+            {
+                var keys = CoreLogic.Grid.HexGrid.GetCornerKeys(new AxialCoord(hex.Q, hex.R));
+                var ring = new List<int>(6);
+                foreach (var key in keys)
+                {
+                    if (!cornerIds.TryGetValue(key, out int id))
+                    {
+                        id = cornerIds.Count;
+                        cornerIds.Add(key, id);
+                        Corners.Add(id, new CornerData { CornerId = id, OwnerId = -1 });
+                        _incidence.Add(id, (new List<int>(3), new List<int>(3)));
+                    }
+
+                    ring.Add(id);
+                    _incidence[id].Hexes.Add(hex.HexId);
+                }
+
+                for (int i = 0; i < ring.Count; i++)
+                {
+                    int first = ring[i];
+                    int second = ring[(i + 1) % ring.Count];
+                    var pair = (Math.Min(first, second), Math.Max(first, second));
+                    if (endpoints.Add(pair))
+                    {
+                        int id = Edges.Count;
+                        _incidence[first].Edges.Add(id);
+                        _incidence[second].Edges.Add(id);
+                        Edges.Add(id, new EdgeData
+                        {
+                            EdgeId = id,
+                            OwnerId = -1,
+                            Corner1Id = pair.Item1,
+                            Corner2Id = pair.Item2
+                        });
+                    }
+                }
+            }
         }
 
         public HexGridData Clone()
         {
             return new HexGridData
             {
+                _incidence = _incidence,
                 Hexes = new Dictionary<int, HexData>(Hexes),
                 Corners = new Dictionary<int, CornerData>(Corners),
                 Edges = new Dictionary<int, EdgeData>(Edges)
@@ -651,15 +610,40 @@ namespace SuperHexLink.Simulation
 
         public List<int> GetAdjacentHexes(int cornerId)
         {
-            // Simplified adjacency calculation
-            // In a full implementation, this would use proper hex coordinate math
+            if (_incidence != null && _incidence.TryGetValue(cornerId, out var incident))
+                return new List<int>(incident.Hexes);
+
             return new List<int>();
         }
 
         public List<int> GetAdjacentCorners(int cornerId)
         {
-            // Simplified adjacency calculation
-            return new List<int>();
+            return GetIncidentEdges(cornerId)
+                .Select(edge => edge.Corner1Id == cornerId ? edge.Corner2Id : edge.Corner1Id)
+                .OrderBy(id => id)
+                .ToList();
+        }
+
+        internal IEnumerable<EdgeData> GetIncidentEdges(int cornerId)
+        {
+            if (Edges == null)
+                yield break;
+
+            // Support callers that construct a grid directly from edge data.
+            if (_incidence == null)
+            {
+                foreach (var edge in Edges.Values)
+                    if (edge.Corner1Id == cornerId || edge.Corner2Id == cornerId)
+                        yield return edge;
+                yield break;
+            }
+
+            if (_incidence.TryGetValue(cornerId, out var incident))
+            {
+                foreach (int id in incident.Edges)
+                    if (Edges.TryGetValue(id, out var edge))
+                        yield return edge;
+            }
         }
 
         public bool Equals(HexGridData other)
