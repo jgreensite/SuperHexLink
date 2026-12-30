@@ -140,9 +140,9 @@ namespace CoreLogic.Tests
             Assert.That(state.GetValidMoves().OfType<PlaceRoadAction>(), Is.Empty);
             state = state.ApplyAction(settlement);
 
-            Assert.That(grid.Corners[corner].OwnerId, Is.EqualTo(0));
-            Assert.That(grid.Corners[corner].BuildingType, Is.EqualTo(BuildingType.Settlement));
-            var neighbors = grid.GetAdjacentCorners(corner);
+            Assert.That(state.HexGrid.Corners[corner].OwnerId, Is.EqualTo(0));
+            Assert.That(state.HexGrid.Corners[corner].BuildingType, Is.EqualTo(BuildingType.Settlement));
+            var neighbors = state.HexGrid.GetAdjacentCorners(corner);
             foreach (int neighbor in neighbors)
                 Assert.That(new PlaceSettlementAction(neighbor, 0).IsValid(state), Is.False);
 
@@ -160,11 +160,11 @@ namespace CoreLogic.Tests
 
             var road = available.OfType<PlaceRoadAction>().First();
             state = state.ApplyAction(road);
-            Assert.That(grid.Edges[road.EdgeId].OwnerId, Is.EqualTo(0));
+            Assert.That(state.HexGrid.Edges[road.EdgeId].OwnerId, Is.EqualTo(0));
             Assert.That(road.IsValid(state), Is.False);
 
             state = state.ApplyAction(available.OfType<UpgradeToCityAction>().Single());
-            Assert.That(grid.Corners[corner].BuildingType, Is.EqualTo(BuildingType.City));
+            Assert.That(state.HexGrid.Corners[corner].BuildingType, Is.EqualTo(BuildingType.City));
             Assert.That(state.Players[0].VictoryPoints, Is.EqualTo(2));
         }
 
@@ -183,6 +183,30 @@ namespace CoreLogic.Tests
             var before = JToken.FromObject(state);
             Assert.Throws<InvalidOperationException>(() => state.ApplyAction(action));
             Assert.That(JToken.FromObject(state), Is.EqualTo(before));
+        }
+
+        [Test]
+        public void ApplyAction_LegalBuildsLeaveTheInputAndSiblingBranchesIndependent()
+        {
+            var source = CreateFundedBoard().ApplyAction(new RollDiceAction { PlayerId = 0 });
+            var before = JToken.FromObject(source);
+            var settlement = new PlaceSettlementAction(0, 0);
+            var first = source.ApplyAction(settlement);
+            Assert.That(JToken.FromObject(source), Is.EqualTo(before));
+            Assert.That(settlement.IsValid(source), Is.True);
+
+            var sibling = source.ApplyAction(settlement);
+            var withRoad = first.ApplyAction(new PlaceRoadAction(0, 0));
+            var city = withRoad.ApplyAction(new UpgradeToCityAction(0, 0));
+
+            Assert.That(first.HexGrid.Edges[0].OwnerId, Is.EqualTo(-1));
+            Assert.That(first.Players[0].Roads, Is.Empty);
+            Assert.That(withRoad.HexGrid.Edges[0].OwnerId, Is.Zero);
+            Assert.That(withRoad.Players[0].Buildings.Values.Single().Type, Is.EqualTo(BuildingType.Settlement));
+            Assert.That(city.Players[0].Buildings.Values.Single().Type, Is.EqualTo(BuildingType.City));
+            Assert.That(city.Players[0].VictoryPoints, Is.EqualTo(2));
+            Assert.That(JToken.FromObject(sibling), Is.EqualTo(JToken.FromObject(first)));
+            Assert.That(JToken.FromObject(source), Is.EqualTo(before));
         }
 
         [Test]

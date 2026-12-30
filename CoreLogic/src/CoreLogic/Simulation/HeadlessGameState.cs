@@ -139,7 +139,7 @@ namespace SuperHexLink.Simulation
         #region Game State Operations
 
         /// <summary>
-        /// Apply a legal action. Invalid actions are rejected before changing the board or players.
+        /// Apply a legal action to an independent copy, leaving the input state untouched.
         /// </summary>
         public HeadlessGameState ApplyAction(IGameAction action)
         {
@@ -154,10 +154,13 @@ namespace SuperHexLink.Simulation
             if (action == null)
                 throw new ArgumentNullException(nameof(action));
 
-            next = this;
             if (!action.IsValid(this))
+            {
+                next = default;
                 return false;
+            }
 
+            next = Clone();
             action.Apply(ref next);
             return true;
         }
@@ -452,10 +455,10 @@ namespace SuperHexLink.Simulation
                     DiceRoll = CurrentTurn.DiceRoll
                 },
                 GamePhase = GamePhase,
-                VictoryState = new VictoryState
+                VictoryState = VictoryState == null ? null : new VictoryState
                 {
                     VictoryThreshold = VictoryState.VictoryThreshold,
-                    Winners = new List<int>(VictoryState.Winners)
+                    Winners = VictoryState.Winners == null ? null : new List<int>(VictoryState.Winners)
                 },
                 EconomicState = new EconomicState
                 {
