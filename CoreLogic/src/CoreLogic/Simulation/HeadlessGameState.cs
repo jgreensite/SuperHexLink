@@ -429,7 +429,7 @@ namespace SuperHexLink.Simulation
             {
                 _random = _random,
                 HexGrid = HexGrid.Clone(),
-                Players = new Dictionary<int, PlayerState>(Players),
+                Players = Players.ToDictionary(pair => pair.Key, pair => pair.Value.Clone()),
                 CurrentTurn = new TurnState
                 {
                     CurrentPlayerId = CurrentTurn.CurrentPlayerId,
@@ -743,6 +743,15 @@ namespace SuperHexLink.Simulation
         public int VictoryPoints { get; set; }
         public int ArmySize { get; set; }
 
+        internal PlayerState Clone()
+        {
+            var copy = (PlayerState)MemberwiseClone();
+            copy.Resources = new Dictionary<ResourceType, int>(Resources);
+            copy.Buildings = Buildings.ToDictionary(pair => pair.Key, pair => pair.Value.Clone());
+            copy.Roads = Roads.ToDictionary(pair => pair.Key, pair => pair.Value.Clone());
+            return copy;
+        }
+
         public bool Equals(PlayerState other)
         {
             if (ReferenceEquals(null, other)) return false;
@@ -773,6 +782,8 @@ namespace SuperHexLink.Simulation
         public int LocationId { get; set; }  // Corner ID
         public int ConstructionTurn { get; set; }
 
+        internal BuildingState Clone() => (BuildingState)MemberwiseClone();
+
         public bool Equals(BuildingState other)
         {
             if (ReferenceEquals(null, other)) return false;
@@ -797,6 +808,8 @@ namespace SuperHexLink.Simulation
         public int RoadId { get; set; }
         public int LocationId { get; set; }  // Edge ID
         public int ConstructionTurn { get; set; }
+
+        internal RoadState Clone() => (RoadState)MemberwiseClone();
 
         public bool Equals(RoadState other)
         {

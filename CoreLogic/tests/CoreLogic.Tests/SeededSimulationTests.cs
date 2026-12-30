@@ -82,6 +82,35 @@ namespace CoreLogic.Tests
         }
 
         [Test]
+        public void Clone_BuildsAndUpgradesDoNotChangeTheSourcePlayerOrBoard()
+        {
+            var source = HeadlessGameState.CreateInitialState(2, 3, 3, 42)
+                .ApplyAction(new RollDiceAction { PlayerId = 0 });
+            var player = source.Players[0];
+            foreach (var resource in player.Resources.Keys.ToArray())
+                player.Resources[resource] = 10;
+
+            var settlement = source.GetValidMoves().OfType<PlaceSettlementAction>().First();
+            source = source.ApplyAction(settlement);
+            var road = source.GetValidMoves().OfType<PlaceRoadAction>().First();
+            source = source.ApplyAction(road);
+
+            var branch = source.Clone();
+            var upgrade = branch.GetValidMoves().OfType<UpgradeToCityAction>().Single();
+            branch = branch.ApplyAction(upgrade);
+            branch.Players[0].Roads.Values.Single().ConstructionTurn = 99;
+            branch.Players[1].Resources[ResourceType.Wood] = 1;
+
+            Assert.That(branch.Players[0].Buildings.Values.Single().Type, Is.EqualTo(BuildingType.City));
+            Assert.That(player.Buildings.Values.Single().Type, Is.EqualTo(BuildingType.Settlement));
+            Assert.That(source.HexGrid.Corners[settlement.CornerId].BuildingType, Is.EqualTo(BuildingType.Settlement));
+            Assert.That(player.Roads.Values.Single().ConstructionTurn, Is.EqualTo(1));
+            Assert.That(player.Resources[ResourceType.Ore], Is.EqualTo(10));
+            Assert.That(player.VictoryPoints, Is.EqualTo(1));
+            Assert.That(source.Players[1].Resources[ResourceType.Wood], Is.Zero);
+        }
+
+        [Test]
         public void ExistingUnseededState_CanStillRoll()
         {
             var state = HeadlessGameState.CreateInitialState(2, 3, 3);
