@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using CoreLogic.Models;
 using CoreLogic.Serialization;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using SuperHexLink.Simulation;
 
@@ -36,16 +37,26 @@ namespace CoreLogic.Tests
             Assert.That(restored.Version, Is.EqualTo(1));
             Assert.That(restored.Seed, Is.EqualTo(seed));
             Assert.That(restored.Actions.Count, Is.EqualTo(actions.Count));
-            Assert.That(replayed.Equals(original), Is.True);
-            Assert.That(replayed.EconomicState.Equals(original.EconomicState), Is.True);
-            Assert.That(replayed.VictoryState.Equals(original.VictoryState), Is.True);
+            AssertPublicStateMatches(original, replayed);
 
             int nextPlayer = original.CurrentTurn.CurrentPlayerId;
             var nextRoll = new RollDiceAction { PlayerId = nextPlayer };
             original = original.ApplyAction(nextRoll);
             replayed = replayed.ApplyAction(nextRoll.Clone());
             Assert.That(replayed.CurrentTurn.DiceRoll, Is.EqualTo(original.CurrentTurn.DiceRoll));
-            Assert.That(replayed.Equals(original), Is.True);
+            AssertPublicStateMatches(original, replayed);
+        }
+
+        private static void AssertPublicStateMatches(HeadlessGameState expected, HeadlessGameState actual)
+        {
+            // State equality omits ownership, roads, building details and other replay data.
+            // Compare public values structurally and test the private dice stream separately.
+            Assert.That(JToken.FromObject(actual), Is.EqualTo(JToken.FromObject(expected)));
+            foreach (int cornerId in expected.HexGrid.Corners.Keys)
+            {
+                Assert.That(actual.HexGrid.GetAdjacentHexes(cornerId), Is.EqualTo(expected.HexGrid.GetAdjacentHexes(cornerId)));
+                Assert.That(actual.HexGrid.GetAdjacentCorners(cornerId), Is.EqualTo(expected.HexGrid.GetAdjacentCorners(cornerId)));
+            }
         }
 
         [Test]

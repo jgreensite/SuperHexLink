@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using CoreLogic.Grid;
 using FDL.Library.Numeric;
 
 namespace SuperHexLink.Simulation
@@ -138,13 +139,30 @@ namespace SuperHexLink.Simulation
         #region Game State Operations
 
         /// <summary>
-        /// Apply a game action to the state.
+        /// Apply a legal action to an independent copy, leaving the input state untouched.
         /// </summary>
         public HeadlessGameState ApplyAction(IGameAction action)
         {
-            var newState = this;  // Struct copy
-            action.Apply(ref newState);
-            return newState;
+            if (!TryApplyAction(action, out var next))
+                throw new InvalidOperationException($"Action '{action.ActionId}' is invalid for the current state.");
+
+            return next;
+        }
+
+        internal bool TryApplyAction(IGameAction action, out HeadlessGameState next)
+        {
+            if (action == null)
+                throw new ArgumentNullException(nameof(action));
+
+            if (!action.IsValid(this))
+            {
+                next = default;
+                return false;
+            }
+
+            next = Clone();
+            action.Apply(ref next);
+            return true;
         }
 
         /// <summary>
@@ -159,12 +177,12 @@ namespace SuperHexLink.Simulation
             switch (CurrentTurn.Phase)
             {
                 case TurnPhase.Roll:
-                    moves.Add(new RollDiceAction());
+                    moves.Add(new RollDiceAction { PlayerId = currentPlayerId });
                     break;
 
                 case TurnPhase.Build:
                     moves.AddRange(GetValidBuildingMoves(currentPlayerId, playerState));
-                    moves.AddRange(GetValidRoadMoves(currentPlayerId, playerState));
+                    moves.AddRange(GetValidRoadMoves(currentPlayerId));
                     break;
 
                 case TurnPhase.Trade:
@@ -172,7 +190,7 @@ namespace SuperHexLink.Simulation
                     break;
 
                 case TurnPhase.End:
-                    moves.Add(new EndTurnAction());
+                    moves.Add(new EndTurnAction { PlayerId = currentPlayerId });
                     break;
             }
 
@@ -189,19 +207,17 @@ namespace SuperHexLink.Simulation
             // Check settlement placements
             foreach (var corner in HexGrid.Corners.Values.Where(c => c.OwnerId == -1))
             {
-                if (CanPlaceSettlement(corner.CornerId, playerId))
-                {
-                    moves.Add(new PlaceSettlementAction(corner.CornerId, playerId));
-                }
+                var action = new PlaceSettlementAction(corner.CornerId, playerId);
+                if (action.IsValid(this))
+                    moves.Add(action);
             }
 
             // Check city upgrades
             foreach (var settlement in playerState.Buildings.Values.Where(b => b.Type == BuildingType.Settlement))
             {
-                if (CanUpgradeToCity(settlement.LocationId, playerId))
-                {
-                    moves.Add(new UpgradeToCityAction(settlement.LocationId, playerId));
-                }
+                var action = new UpgradeToCityAction(settlement.LocationId, playerId);
+                if (action.IsValid(this))
+                    moves.Add(action);
             }
 
             return moves;
@@ -210,16 +226,15 @@ namespace SuperHexLink.Simulation
         /// <summary>
         /// Get valid road moves for a player.
         /// </summary>
-        private List<IGameAction> GetValidRoadMoves(int playerId, PlayerState playerState)
+        private List<IGameAction> GetValidRoadMoves(int playerId)
         {
             var moves = new List<IGameAction>();
 
             foreach (var edge in HexGrid.Edges.Values.Where(e => e.OwnerId == -1))
             {
-                if (CanPlaceRoad(edge.EdgeId, playerId))
-                {
-                    moves.Add(new PlaceRoadAction(edge.EdgeId, playerId));
-                }
+                var action = new PlaceRoadAction(edge.EdgeId, playerId);
+                if (action.IsValid(this))
+                    moves.Add(action);
             }
 
             return moves;
@@ -248,95 +263,6 @@ namespace SuperHexLink.Simulation
             // For now, just bank trades
 
             return moves;
-        }
-
-        #endregion
-
-        #region Validation Methods
-
-        /// <summary>
-        /// Check if settlement can be placed at corner.
-        /// </summary>
-        private bool CanPlaceSettlement(int cornerId, int playerId)
-        {
-            if (!HexGrid.Corners.ContainsKey(cornerId))
-                return false;
-
-            var corner = HexGrid.Corners[cornerId];
-            if (corner.OwnerId != -1)
-                return false;
-
-            // Check distance rule (2+ edges from other settlements)
-            var adjacentCorners = HexGrid.GetAdjacentCorners(cornerId);
-            foreach (var adjacentCornerId in adjacentCorners)
-            {
-                if (HexGrid.Corners.ContainsKey(adjacentCornerId))
-                {
-                    var adjacentCorner = HexGrid.Corners[adjacentCornerId];
-                    if (adjacentCorner.OwnerId != -1)
-                        return false;
-                }
-            }
-
-            // Check road connectivity (not for initial placement)
-            if (CurrentTurn.TurnNumber > 2)
-            {
-                var connectedEdges = HexGrid.Edges.Values
-                    .Where(e => (e.Corner1Id == cornerId || e.Corner2Id == cornerId) && e.OwnerId == playerId)
-                    .ToList();
-
-                if (!connectedEdges.Any())
-                    return false;
-            }
-
-            return true;
-        }
-
-        /// <summary>
-        /// Check if city can be upgraded at corner.
-        /// </summary>
-        private bool CanUpgradeToCity(int cornerId, int playerId)
-        {
-            if (!HexGrid.Corners.ContainsKey(cornerId))
-                return false;
-
-            var corner = HexGrid.Corners[cornerId];
-            if (corner.OwnerId != playerId)
-                return false;
-
-            var playerState = Players[playerId];
-            var building = playerState.Buildings.GetValueOrDefault(cornerId);
-            
-            return building?.Type == BuildingType.Settlement;
-        }
-
-        /// <summary>
-        /// Check if road can be placed at edge.
-        /// </summary>
-        private bool CanPlaceRoad(int edgeId, int playerId)
-        {
-            if (!HexGrid.Edges.ContainsKey(edgeId))
-                return false;
-
-            var edge = HexGrid.Edges[edgeId];
-            if (edge.OwnerId != -1)
-                return false;
-
-            // Check connectivity to player's network
-            var corner1Connected = HexGrid.Corners.ContainsKey(edge.Corner1Id) && 
-                                 HexGrid.Corners[edge.Corner1Id].OwnerId == playerId;
-            var corner2Connected = HexGrid.Corners.ContainsKey(edge.Corner2Id) && 
-                                 HexGrid.Corners[edge.Corner2Id].OwnerId == playerId;
-
-            // Check road connectivity
-            var road1Connected = HexGrid.Edges.Values
-                .Any(e => e.OwnerId == playerId && 
-                         (e.Corner1Id == edge.Corner1Id || e.Corner2Id == edge.Corner1Id));
-            var road2Connected = HexGrid.Edges.Values
-                .Any(e => e.OwnerId == playerId && 
-                         (e.Corner1Id == edge.Corner2Id || e.Corner2Id == edge.Corner2Id));
-
-            return corner1Connected || corner2Connected || road1Connected || road2Connected;
         }
 
         #endregion
@@ -392,7 +318,7 @@ namespace SuperHexLink.Simulation
                 { ResourceType.Gold, 2.0f }     // Special currency
             };
 
-            return resources.Sum(r => r.Value * values.GetValueOrDefault(r.Key, 1.0f));
+            return resources.Sum(r => r.Value * (values.TryGetValue(r.Key, out var value) ? value : 1.0f));
         }
 
         /// <summary>
@@ -476,7 +402,7 @@ namespace SuperHexLink.Simulation
                 {8, 5/36f}, {9, 4/36f}, {10, 3/36f}, {11, 2/36f}, {12, 1/36f}
             };
 
-            return probabilities.GetValueOrDefault(number, 0f);
+            return probabilities.TryGetValue(number, out var probability) ? probability : 0f;
         }
 
         /// <summary>
@@ -520,7 +446,7 @@ namespace SuperHexLink.Simulation
             {
                 _random = _random,
                 HexGrid = HexGrid.Clone(),
-                Players = new Dictionary<int, PlayerState>(Players),
+                Players = Players.ToDictionary(pair => pair.Key, pair => pair.Value.Clone()),
                 CurrentTurn = new TurnState
                 {
                     CurrentPlayerId = CurrentTurn.CurrentPlayerId,
@@ -529,10 +455,10 @@ namespace SuperHexLink.Simulation
                     DiceRoll = CurrentTurn.DiceRoll
                 },
                 GamePhase = GamePhase,
-                VictoryState = new VictoryState
+                VictoryState = VictoryState == null ? null : new VictoryState
                 {
                     VictoryThreshold = VictoryState.VictoryThreshold,
-                    Winners = new List<int>(VictoryState.Winners)
+                    Winners = VictoryState.Winners == null ? null : new List<int>(VictoryState.Winners)
                 },
                 EconomicState = new EconomicState
                 {
@@ -581,7 +507,7 @@ namespace SuperHexLink.Simulation
 
         public override int GetHashCode()
         {
-            return HashCode.Combine(HexGrid, Players, CurrentTurn, GamePhase);
+            return (HexGrid, Players, CurrentTurn, GamePhase).GetHashCode();
         }
 
         #endregion
@@ -594,6 +520,9 @@ namespace SuperHexLink.Simulation
     /// </summary>
     public struct HexGridData
     {
+        // Generated hex membership is shared by clones. Edge membership can change independently.
+        private Dictionary<int, List<int>> _hexesByCorner;
+
         public Dictionary<int, HexData> Hexes { get; set; }
         public Dictionary<int, CornerData> Corners { get; set; }
         public Dictionary<int, EdgeData> Edges { get; set; }
@@ -633,16 +562,61 @@ namespace SuperHexLink.Simulation
                 }
             }
 
-            // Generate corners and edges (simplified)
-            // In a full implementation, this would properly calculate hex adjacency
+            grid.GenerateTopology();
 
             return grid;
+        }
+
+        private void GenerateTopology()
+        {
+            var cornerIds = new Dictionary<AxialCoord, int>();
+            var endpoints = new HashSet<(int, int)>();
+            _hexesByCorner = new Dictionary<int, List<int>>();
+
+            // Assign IDs in axial order, independent of dictionary iteration and the seed.
+            foreach (var hex in Hexes.Values.OrderBy(h => h.Q).ThenBy(h => h.R))
+            {
+                var keys = CoreLogic.Grid.HexGrid.GetCornerKeys(new AxialCoord(hex.Q, hex.R));
+                var ring = new List<int>(6);
+                foreach (var key in keys)
+                {
+                    if (!cornerIds.TryGetValue(key, out int id))
+                    {
+                        id = cornerIds.Count;
+                        cornerIds.Add(key, id);
+                        Corners.Add(id, new CornerData { CornerId = id, OwnerId = -1 });
+                        _hexesByCorner.Add(id, new List<int>(3));
+                    }
+
+                    ring.Add(id);
+                    _hexesByCorner[id].Add(hex.HexId);
+                }
+
+                for (int i = 0; i < ring.Count; i++)
+                {
+                    int first = ring[i];
+                    int second = ring[(i + 1) % ring.Count];
+                    var pair = (Math.Min(first, second), Math.Max(first, second));
+                    if (endpoints.Add(pair))
+                    {
+                        int id = Edges.Count;
+                        Edges.Add(id, new EdgeData
+                        {
+                            EdgeId = id,
+                            OwnerId = -1,
+                            Corner1Id = pair.Item1,
+                            Corner2Id = pair.Item2
+                        });
+                    }
+                }
+            }
         }
 
         public HexGridData Clone()
         {
             return new HexGridData
             {
+                _hexesByCorner = _hexesByCorner,
                 Hexes = new Dictionary<int, HexData>(Hexes),
                 Corners = new Dictionary<int, CornerData>(Corners),
                 Edges = new Dictionary<int, EdgeData>(Edges)
@@ -651,15 +625,29 @@ namespace SuperHexLink.Simulation
 
         public List<int> GetAdjacentHexes(int cornerId)
         {
-            // Simplified adjacency calculation
-            // In a full implementation, this would use proper hex coordinate math
+            if (_hexesByCorner != null && _hexesByCorner.TryGetValue(cornerId, out var hexes))
+                return new List<int>(hexes);
+
             return new List<int>();
         }
 
         public List<int> GetAdjacentCorners(int cornerId)
         {
-            // Simplified adjacency calculation
-            return new List<int>();
+            return GetIncidentEdges(cornerId)
+                .Select(edge => edge.Corner1Id == cornerId ? edge.Corner2Id : edge.Corner1Id)
+                .OrderBy(id => id)
+                .ToList();
+        }
+
+        internal IEnumerable<EdgeData> GetIncidentEdges(int cornerId)
+        {
+            if (Edges == null)
+                yield break;
+
+            // The public edge dictionary allows additions and endpoint replacements.
+            foreach (var edge in Edges.Values)
+                if (edge.Corner1Id == cornerId || edge.Corner2Id == cornerId)
+                    yield return edge;
         }
 
         public bool Equals(HexGridData other)
@@ -672,7 +660,7 @@ namespace SuperHexLink.Simulation
 
         public override int GetHashCode()
         {
-            return HashCode.Combine(Hexes, Corners, Edges);
+            return (Hexes, Corners, Edges).GetHashCode();
         }
     }
 
@@ -697,7 +685,7 @@ namespace SuperHexLink.Simulation
 
         public override int GetHashCode()
         {
-            return HashCode.Combine(HexId, ResourceType, ProductionNumber);
+            return (HexId, ResourceType, ProductionNumber).GetHashCode();
         }
     }
 
@@ -719,7 +707,7 @@ namespace SuperHexLink.Simulation
 
         public override int GetHashCode()
         {
-            return HashCode.Combine(CornerId, OwnerId, BuildingType);
+            return (CornerId, OwnerId, BuildingType).GetHashCode();
         }
     }
 
@@ -743,7 +731,7 @@ namespace SuperHexLink.Simulation
 
         public override int GetHashCode()
         {
-            return HashCode.Combine(EdgeId, OwnerId, Corner1Id, Corner2Id);
+            return (EdgeId, OwnerId, Corner1Id, Corner2Id).GetHashCode();
         }
     }
 
@@ -758,6 +746,15 @@ namespace SuperHexLink.Simulation
         public Dictionary<int, RoadState> Roads { get; set; } = new Dictionary<int, RoadState>();
         public int VictoryPoints { get; set; }
         public int ArmySize { get; set; }
+
+        internal PlayerState Clone()
+        {
+            var copy = (PlayerState)MemberwiseClone();
+            copy.Resources = new Dictionary<ResourceType, int>(Resources);
+            copy.Buildings = Buildings.ToDictionary(pair => pair.Key, pair => pair.Value.Clone());
+            copy.Roads = Roads.ToDictionary(pair => pair.Key, pair => pair.Value.Clone());
+            return copy;
+        }
 
         public bool Equals(PlayerState other)
         {
@@ -775,7 +772,7 @@ namespace SuperHexLink.Simulation
 
         public override int GetHashCode()
         {
-            return HashCode.Combine(PlayerId, Resources, Buildings, VictoryPoints, ArmySize);
+            return (PlayerId, Resources, Buildings, VictoryPoints, ArmySize).GetHashCode();
         }
     }
 
@@ -789,6 +786,8 @@ namespace SuperHexLink.Simulation
         public int LocationId { get; set; }  // Corner ID
         public int ConstructionTurn { get; set; }
 
+        internal BuildingState Clone() => (BuildingState)MemberwiseClone();
+
         public bool Equals(BuildingState other)
         {
             if (ReferenceEquals(null, other)) return false;
@@ -801,7 +800,7 @@ namespace SuperHexLink.Simulation
 
         public override int GetHashCode()
         {
-            return HashCode.Combine(BuildingId, Type, LocationId);
+            return (BuildingId, Type, LocationId).GetHashCode();
         }
     }
 
@@ -814,6 +813,8 @@ namespace SuperHexLink.Simulation
         public int LocationId { get; set; }  // Edge ID
         public int ConstructionTurn { get; set; }
 
+        internal RoadState Clone() => (RoadState)MemberwiseClone();
+
         public bool Equals(RoadState other)
         {
             if (ReferenceEquals(null, other)) return false;
@@ -824,7 +825,7 @@ namespace SuperHexLink.Simulation
 
         public override int GetHashCode()
         {
-            return HashCode.Combine(RoadId, LocationId);
+            return (RoadId, LocationId).GetHashCode();
         }
     }
 
@@ -848,7 +849,7 @@ namespace SuperHexLink.Simulation
 
         public override int GetHashCode()
         {
-            return HashCode.Combine(CurrentPlayerId, TurnNumber, Phase, DiceRoll);
+            return (CurrentPlayerId, TurnNumber, Phase, DiceRoll).GetHashCode();
         }
     }
 
@@ -872,7 +873,7 @@ namespace SuperHexLink.Simulation
 
         public override int GetHashCode()
         {
-            return HashCode.Combine(VictoryThreshold, Winners);
+            return (VictoryThreshold, Winners).GetHashCode();
         }
     }
 
@@ -894,7 +895,7 @@ namespace SuperHexLink.Simulation
 
         public override int GetHashCode()
         {
-            return HashCode.Combine(TotalResourcesProduced, TotalBuildingsConstructed, EconomicCycles);
+            return (TotalResourcesProduced, TotalBuildingsConstructed, EconomicCycles).GetHashCode();
         }
     }
 

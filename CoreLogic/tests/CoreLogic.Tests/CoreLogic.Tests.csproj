@@ -17,12 +17,4 @@
     <ProjectReference Include="..\..\src\CoreLogic\CoreLogic.csproj" />
   </ItemGroup>
 
-  <!-- Compile the same Unity-independent simulation sources the Editor uses. -->
-  <ItemGroup>
-    <Compile Include="../../../Assets/Scripts/Rng.cs" Link="Simulation/Rng.cs" />
-    <Compile Include="../../../Assets/Scripts/Simulation/HeadlessGameState.cs" Link="Simulation/HeadlessGameState.cs" />
-    <Compile Include="../../../Assets/Scripts/Simulation/IGameAction.cs" Link="Simulation/IGameAction.cs" />
-    <Compile Include="../../../Assets/Scripts/Simulation/HeadlessActionReplay.cs" Link="Simulation/HeadlessActionReplay.cs" />
-  </ItemGroup>
-
 </Project>

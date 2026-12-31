@@ -1,7 +1,6 @@
 using NUnit.Framework;
 using System.Collections.Generic;
 using SuperHexLink.Simulation;
-using SuperHexLink.Logging;
 
 namespace SuperHexLink.Tests.Editor
 {
@@ -144,8 +143,31 @@ namespace SuperHexLink.Tests.Editor
 
             _ = state.ApplyAction(rollAction);
 
-            // Original state must remain unchanged
             Assert.AreEqual(TurnPhase.Roll, state.CurrentTurn.Phase);
+
+            var buildState = state.ApplyAction(rollAction);
+            var player = buildState.Players[0];
+            var settlement = new PlaceSettlementAction(0, 0);
+            foreach (var cost in settlement.ResourceCost)
+                player.Resources[cost.Key] = cost.Value;
+
+            var result = buildState.ApplyAction(settlement);
+
+            Assert.AreEqual(-1, buildState.HexGrid.Corners[0].OwnerId);
+            Assert.AreEqual(BuildingType.None, buildState.HexGrid.Corners[0].BuildingType);
+            Assert.AreEqual(0, player.Buildings.Count);
+            Assert.AreEqual(0, player.VictoryPoints);
+            Assert.AreEqual(0, buildState.EconomicState.TotalBuildingsConstructed);
+            foreach (var cost in settlement.ResourceCost)
+                Assert.AreEqual(cost.Value, player.Resources[cost.Key]);
+
+            Assert.AreEqual(0, result.HexGrid.Corners[0].OwnerId);
+            Assert.AreEqual(BuildingType.Settlement, result.HexGrid.Corners[0].BuildingType);
+            Assert.AreEqual(1, result.Players[0].Buildings.Count);
+            Assert.AreEqual(1, result.Players[0].VictoryPoints);
+            Assert.AreEqual(1, result.EconomicState.TotalBuildingsConstructed);
+            foreach (var cost in settlement.ResourceCost)
+                Assert.AreEqual(0, result.Players[0].Resources[cost.Key]);
         }
 
         // ── EvaluateBoardState ────────────────────────────────────────────────────
