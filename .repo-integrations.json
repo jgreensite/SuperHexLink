@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "planningProvider": {
+    "kind": "github",
+    "owner": "jgreensite",
+    "ownerType": "user",
+    "repo": "SuperHexLink",
+    "projectNumber": 2,
+    "profile": "github.jgreensite",
+    "statusField": "Status",
+    "priorityField": "Priority",
+    "roadmapPhaseField": "Roadmap phase",
+    "typeField": "Type",
+    "effortField": "Effort",
+    "defaultLabels": [
+      "agent-ready",
+      "tenant:superhexlink"
+    ]
+  },
+  "planning": {
+    "issuePrefix": "SHL",
+    "teamKey": "SHL",
+    "teamName": "SuperHexLink"
+  },
+  "governance": {
+    "handoff": {
+      "enabled": true,
+      "repoSlug": "superhexlink",
+      "repomixStyle": "markdown",
+      "include": [
+        ".github/workflows/*.yml",
+        "CoreLogic/src/**/*.cs",
+        "CoreLogic/src/**/*.csproj",
+        "CoreLogic/tests/**/*.cs",
+        "CoreLogic/tests/**/*.csproj",
+        "Assets/Scripts/**/*.cs",
+        "Assets/Tests/Editor/**/*.cs",
+        "Assets/Editor/AutomatedTestRunner.cs",
+        "docs/UNITY_CI_REVIEW.md",
+        "docs/TESTING.md",
+        "docs/adr/*.md",
+        "global.json",
+        "Directory.Build.targets",
+        "Packages/manifest.json",
+        "ProjectSettings/ProjectVersion.txt",
+        "README.md"
+      ],
+      "exclude": [
+        "**/bin/**",
+        "**/obj/**",
+        "**/Library/**",
+        "**/Temp/**",
+        "**/Logs/**",
+        "**/TestResults/**",
+        "**/*.log",
+        "**/*.ulf",
+        "**/*.alf",
+        "**/*.lic",
+        "**/*.pfx",
+        "**/*.pem",
+        "**/*.key",
+        "**/.env*",
+        "**/repomix*"
+      ],
+      "maxBytes": 2097152
+    }
+  }
+}

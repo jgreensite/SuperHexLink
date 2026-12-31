@@ -66,10 +66,10 @@ namespace SuperHexLink.Simulation
                 var record = log.Actions[index];
                 var action = DecodeAction(record);
 
-                if (!action.IsValid(state))
+                if (!state.TryApplyAction(action, out var next))
                     throw new InvalidOperationException($"Action '{record.ActionId}' at index {index} is invalid for the current state.");
 
-                state = state.ApplyAction(action);
+                state = next;
             }
 
             return state;

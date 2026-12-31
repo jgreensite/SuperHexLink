@@ -134,13 +134,30 @@ namespace SuperHexLink.Simulation
         #region Game State Operations
 
         /// <summary>
-        /// Apply a game action to the state.
+        /// Apply a legal action to an independent copy, leaving the input state untouched.
         /// </summary>
         public HeadlessGameState ApplyAction(IGameAction action)
         {
-            var newState = this;  // Struct copy
-            action.Apply(ref newState);
-            return newState;
+            if (!TryApplyAction(action, out var next))
+                throw new InvalidOperationException($"Action '{action.ActionId}' is invalid for the current state.");
+
+            return next;
+        }
+
+        internal bool TryApplyAction(IGameAction action, out HeadlessGameState next)
+        {
+            if (action == null)
+                throw new ArgumentNullException(nameof(action));
+
+            if (!action.IsValid(this))
+            {
+                next = default;
+                return false;
+            }
+
+            next = Clone();
+            action.Apply(ref next);
+            return true;
         }
 
         /// <summary>
@@ -434,10 +451,10 @@ namespace SuperHexLink.Simulation
                     DiceRoll = CurrentTurn.DiceRoll
                 },
                 GamePhase = GamePhase,
-                VictoryState = new VictoryState
+                VictoryState = VictoryState == null ? null : new VictoryState
                 {
                     VictoryThreshold = VictoryState.VictoryThreshold,
-                    Winners = new List<int>(VictoryState.Winners)
+                    Winners = VictoryState.Winners == null ? null : new List<int>(VictoryState.Winners)
                 },
                 EconomicState = new EconomicState
                 {
@@ -499,8 +516,8 @@ namespace SuperHexLink.Simulation
     /// </summary>
     public struct HexGridData
     {
-        // The incident IDs are built once, shared by clones and never exposed for mutation.
-        private Dictionary<int, (List<int> Hexes, List<int> Edges)> _incidence;
+        // Generated hex membership is shared by clones. Edge membership can change independently.
+        private Dictionary<int, List<int>> _hexesByCorner;
 
         public Dictionary<int, HexData> Hexes { get; set; }
         public Dictionary<int, CornerData> Corners { get; set; }
@@ -550,7 +567,7 @@ namespace SuperHexLink.Simulation
         {
             var cornerIds = new Dictionary<AxialCoord, int>();
             var endpoints = new HashSet<(int, int)>();
-            _incidence = new Dictionary<int, (List<int>, List<int>)>();
+            _hexesByCorner = new Dictionary<int, List<int>>();
 
             // Assign IDs in axial order, independent of dictionary iteration and the seed.
             foreach (var hex in Hexes.Values.OrderBy(h => h.Q).ThenBy(h => h.R))
@@ -564,11 +581,11 @@ namespace SuperHexLink.Simulation
                         id = cornerIds.Count;
                         cornerIds.Add(key, id);
                         Corners.Add(id, new CornerData { CornerId = id, OwnerId = -1 });
-                        _incidence.Add(id, (new List<int>(3), new List<int>(3)));
+                        _hexesByCorner.Add(id, new List<int>(3));
                     }
 
                     ring.Add(id);
-                    _incidence[id].Hexes.Add(hex.HexId);
+                    _hexesByCorner[id].Add(hex.HexId);
                 }
 
                 for (int i = 0; i < ring.Count; i++)
@@ -579,8 +596,6 @@ namespace SuperHexLink.Simulation
                     if (endpoints.Add(pair))
                     {
                         int id = Edges.Count;
-                        _incidence[first].Edges.Add(id);
-                        _incidence[second].Edges.Add(id);
                         Edges.Add(id, new EdgeData
                         {
                             EdgeId = id,
@@ -597,7 +612,7 @@ namespace SuperHexLink.Simulation
         {
             return new HexGridData
             {
-                _incidence = _incidence,
+                _hexesByCorner = _hexesByCorner,
                 Hexes = new Dictionary<int, HexData>(Hexes),
                 Corners = new Dictionary<int, CornerData>(Corners),
                 Edges = new Dictionary<int, EdgeData>(Edges)
@@ -606,8 +621,8 @@ namespace SuperHexLink.Simulation
 
         public List<int> GetAdjacentHexes(int cornerId)
         {
-            if (_incidence != null && _incidence.TryGetValue(cornerId, out var incident))
-                return new List<int>(incident.Hexes);
+            if (_hexesByCorner != null && _hexesByCorner.TryGetValue(cornerId, out var hexes))
+                return new List<int>(hexes);
 
             return new List<int>();
         }
@@ -625,21 +640,10 @@ namespace SuperHexLink.Simulation
             if (Edges == null)
                 yield break;
 
-            // Support callers that construct a grid directly from edge data.
-            if (_incidence == null)
-            {
-                foreach (var edge in Edges.Values)
-                    if (edge.Corner1Id == cornerId || edge.Corner2Id == cornerId)
-                        yield return edge;
-                yield break;
-            }
-
-            if (_incidence.TryGetValue(cornerId, out var incident))
-            {
-                foreach (int id in incident.Edges)
-                    if (Edges.TryGetValue(id, out var edge))
-                        yield return edge;
-            }
+            // The public edge dictionary allows additions and endpoint replacements.
+            foreach (var edge in Edges.Values)
+                if (edge.Corner1Id == cornerId || edge.Corner2Id == cornerId)
+                    yield return edge;
         }
 
         public bool Equals(HexGridData other)

@@ -1,6 +1,8 @@
+using System;
 using System.Linq;
 using CoreLogic.Grid;
 using FDL.Library.Numeric;
+using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using SuperHexLink.Simulation;
 
@@ -138,9 +140,9 @@ namespace CoreLogic.Tests
             Assert.That(state.GetValidMoves().OfType<PlaceRoadAction>(), Is.Empty);
             state = state.ApplyAction(settlement);
 
-            Assert.That(grid.Corners[corner].OwnerId, Is.EqualTo(0));
-            Assert.That(grid.Corners[corner].BuildingType, Is.EqualTo(BuildingType.Settlement));
-            var neighbors = grid.GetAdjacentCorners(corner);
+            Assert.That(state.HexGrid.Corners[corner].OwnerId, Is.EqualTo(0));
+            Assert.That(state.HexGrid.Corners[corner].BuildingType, Is.EqualTo(BuildingType.Settlement));
+            var neighbors = state.HexGrid.GetAdjacentCorners(corner);
             foreach (int neighbor in neighbors)
                 Assert.That(new PlaceSettlementAction(neighbor, 0).IsValid(state), Is.False);
 
@@ -158,12 +160,128 @@ namespace CoreLogic.Tests
 
             var road = available.OfType<PlaceRoadAction>().First();
             state = state.ApplyAction(road);
-            Assert.That(grid.Edges[road.EdgeId].OwnerId, Is.EqualTo(0));
+            Assert.That(state.HexGrid.Edges[road.EdgeId].OwnerId, Is.EqualTo(0));
             Assert.That(road.IsValid(state), Is.False);
 
             state = state.ApplyAction(available.OfType<UpgradeToCityAction>().Single());
-            Assert.That(grid.Corners[corner].BuildingType, Is.EqualTo(BuildingType.City));
+            Assert.That(state.HexGrid.Corners[corner].BuildingType, Is.EqualTo(BuildingType.City));
             Assert.That(state.Players[0].VictoryPoints, Is.EqualTo(2));
+        }
+
+        private static HeadlessGameState CreateFundedBoard()
+        {
+            var state = HeadlessGameState.CreateInitialState(2, 1, 1, 42);
+            foreach (var player in state.Players.Values)
+                foreach (var resource in player.Resources.Keys.ToArray())
+                    player.Resources[resource] = 10;
+
+            return state;
+        }
+
+        private static void AssertRejectedWithoutMutation(HeadlessGameState state, IGameAction action)
+        {
+            var before = JToken.FromObject(state);
+            Assert.Throws<InvalidOperationException>(() => state.ApplyAction(action));
+            Assert.That(JToken.FromObject(state), Is.EqualTo(before));
+        }
+
+        [Test]
+        public void ApplyAction_LegalBuildsLeaveTheInputAndSiblingBranchesIndependent()
+        {
+            var source = CreateFundedBoard().ApplyAction(new RollDiceAction { PlayerId = 0 });
+            var before = JToken.FromObject(source);
+            var settlement = new PlaceSettlementAction(0, 0);
+            var first = source.ApplyAction(settlement);
+            Assert.That(JToken.FromObject(source), Is.EqualTo(before));
+            Assert.That(settlement.IsValid(source), Is.True);
+
+            var sibling = source.ApplyAction(settlement);
+            var withRoad = first.ApplyAction(new PlaceRoadAction(0, 0));
+            var city = withRoad.ApplyAction(new UpgradeToCityAction(0, 0));
+
+            Assert.That(first.HexGrid.Edges[0].OwnerId, Is.EqualTo(-1));
+            Assert.That(first.Players[0].Roads, Is.Empty);
+            Assert.That(withRoad.HexGrid.Edges[0].OwnerId, Is.Zero);
+            Assert.That(withRoad.Players[0].Buildings.Values.Single().Type, Is.EqualTo(BuildingType.Settlement));
+            Assert.That(city.Players[0].Buildings.Values.Single().Type, Is.EqualTo(BuildingType.City));
+            Assert.That(city.Players[0].VictoryPoints, Is.EqualTo(2));
+            Assert.That(JToken.FromObject(sibling), Is.EqualTo(JToken.FromObject(first)));
+            Assert.That(JToken.FromObject(source), Is.EqualTo(before));
+        }
+
+        [Test]
+        public void ApplyAction_RejectsUnaffordableAndStaleBuildsBeforeMutation()
+        {
+            var state = HeadlessGameState.CreateInitialState(2, 1, 1, 42)
+                .ApplyAction(new RollDiceAction { PlayerId = 0 });
+            var settlement = new PlaceSettlementAction(0, 0);
+            AssertRejectedWithoutMutation(state, settlement);
+
+            state = CreateFundedBoard();
+            AssertRejectedWithoutMutation(state, settlement);
+            state = state.ApplyAction(new RollDiceAction { PlayerId = 0 });
+            AssertRejectedWithoutMutation(state, new PlaceSettlementAction(0, 1));
+            AssertRejectedWithoutMutation(state, new PlaceSettlementAction(99, 0));
+            state = state.ApplyAction(settlement);
+            AssertRejectedWithoutMutation(state, settlement);
+            AssertRejectedWithoutMutation(state, new PlaceSettlementAction(1, 0));
+            state = state.ApplyAction(new UpgradeToCityAction(0, 0));
+            AssertRejectedWithoutMutation(state, new UpgradeToCityAction(0, 0));
+        }
+
+        [Test]
+        public void Settlement_RequiresRoadStartingOnTurnThree()
+        {
+            var state = CreateFundedBoard().ApplyAction(new EndTurnAction { PlayerId = 0 })
+                .ApplyAction(new RollDiceAction { PlayerId = 1 });
+            Assert.That(new PlaceSettlementAction(0, 1).IsValid(state), Is.True);
+            state = state.ApplyAction(new EndTurnAction { PlayerId = 1 })
+                .ApplyAction(new RollDiceAction { PlayerId = 0 });
+            Assert.That(state.CurrentTurn.TurnNumber, Is.EqualTo(3));
+            AssertRejectedWithoutMutation(state, new PlaceSettlementAction(0, 0));
+        }
+
+        [Test]
+        public void Road_CannotOverwriteAnOpponentOrExtendThroughTheirSettlement()
+        {
+            // On one hex, edges 0, 1 and 2 connect corners 0 through 3 in order.
+            var state = CreateFundedBoard()
+                .ApplyAction(new RollDiceAction { PlayerId = 0 })
+                .ApplyAction(new PlaceSettlementAction(0, 0))
+                .ApplyAction(new PlaceRoadAction(0, 0))
+                .ApplyAction(new PlaceRoadAction(1, 0))
+                .ApplyAction(new EndTurnAction { PlayerId = 0 })
+                .ApplyAction(new RollDiceAction { PlayerId = 1 })
+                .ApplyAction(new PlaceSettlementAction(2, 1));
+
+            AssertRejectedWithoutMutation(state, new PlaceRoadAction(1, 1));
+            state = state.ApplyAction(new EndTurnAction { PlayerId = 1 })
+                .ApplyAction(new RollDiceAction { PlayerId = 0 });
+            AssertRejectedWithoutMutation(state, new PlaceRoadAction(2, 0));
+            Assert.That(new PlaceRoadAction(5, 0).IsValid(state), Is.True);
+        }
+
+        [Test]
+        public void EditedEdges_UpdateAdjacencyAndSettlementConnectivity()
+        {
+            var state = CreateFundedBoard()
+                .ApplyAction(new EndTurnAction { PlayerId = 0 })
+                .ApplyAction(new EndTurnAction { PlayerId = 1 })
+                .ApplyAction(new RollDiceAction { PlayerId = 0 });
+            var grid = state.HexGrid;
+            var settlement = new PlaceSettlementAction(0, 0);
+            Assert.That(settlement.IsValid(state), Is.False);
+
+            grid.Edges.Add(6, new EdgeData { EdgeId = 6, Corner1Id = 0, Corner2Id = 3, OwnerId = 0 });
+            Assert.That(grid.GetAdjacentCorners(0), Is.EqualTo(new[] { 1, 3, 5 }));
+            Assert.That(settlement.IsValid(state), Is.True);
+
+            grid.Edges.Remove(6);
+            grid.Edges[0] = new EdgeData { EdgeId = 0, Corner1Id = 1, Corner2Id = 3, OwnerId = 0 };
+            Assert.That(grid.GetAdjacentCorners(0), Is.EqualTo(new[] { 5 }));
+            Assert.That(grid.GetAdjacentCorners(3), Is.EqualTo(new[] { 1, 2, 4 }));
+            AssertRejectedWithoutMutation(state, settlement);
+            Assert.That(new PlaceSettlementAction(3, 0).IsValid(state), Is.True);
         }
 
         [Test]
@@ -181,6 +299,10 @@ namespace CoreLogic.Tests
                 grid.Hexes[id] = hex;
             }
 
+            var site = grid.Corners[corner];
+            site.OwnerId = 0;
+            site.BuildingType = BuildingType.Settlement;
+            grid.Corners[corner] = site;
             state.Players[0].Buildings.Add(1, new BuildingState
             {
                 BuildingId = 1,
