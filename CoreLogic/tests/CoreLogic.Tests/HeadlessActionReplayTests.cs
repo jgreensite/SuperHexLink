@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using CoreLogic.Models;
 using CoreLogic.Serialization;
 using Newtonsoft.Json;
@@ -35,6 +36,7 @@ namespace CoreLogic.Tests
             var replayed = HeadlessActionReplay.Replay(restored);
 
             Assert.That(restored.Version, Is.EqualTo(1));
+            Assert.That(JObject.Parse(json).Property("opening"), Is.Null);
             Assert.That(restored.Seed, Is.EqualTo(seed));
             Assert.That(restored.Actions.Count, Is.EqualTo(actions.Count));
             AssertPublicStateMatches(original, replayed);
@@ -57,6 +59,199 @@ namespace CoreLogic.Tests
                 Assert.That(actual.HexGrid.GetAdjacentHexes(cornerId), Is.EqualTo(expected.HexGrid.GetAdjacentHexes(cornerId)));
                 Assert.That(actual.HexGrid.GetAdjacentCorners(cornerId), Is.EqualTo(expected.HexGrid.GetAdjacentCorners(cornerId)));
             }
+        }
+
+        [Test]
+        public void Version3_ReplaysLegalBuildTradeAndProductionFromTheOpening()
+        {
+            const int seed = 42;
+            var opening = new SimulationOpening(wood: 6, brick: 2, sheep: 1, wheat: 3, ore: 3, gold: 0);
+            var original = HeadlessGameState.CreateInitialState(2, 3, 3, seed, opening);
+            var actions = new List<IGameAction>();
+
+            void Play(IGameAction action)
+            {
+                Assert.That(action.IsValid(original), Is.True, action.ActionId);
+                actions.Add(action);
+                original = original.ApplyAction(action);
+            }
+
+            Play(new RollDiceAction { PlayerId = 0 });
+            var settlement = original.GetValidMoves().OfType<PlaceSettlementAction>().First();
+            Play(settlement);
+            var road = original.GetValidMoves().OfType<PlaceRoadAction>().First();
+            Play(road);
+            Play(original.GetValidMoves().OfType<UpgradeToCityAction>().Single());
+            Play(original.GetValidMoves().OfType<AdvancePhaseAction>().Single());
+            Play(original.GetValidMoves().OfType<BankTradeAction>().Single(trade =>
+                trade.FromResource == ResourceType.Wood && trade.ToResource == ResourceType.Ore));
+            Play(original.GetValidMoves().OfType<AdvancePhaseAction>().Single());
+            Play(original.GetValidMoves().OfType<EndTurnAction>().Single());
+
+            var player = original.Players[0];
+            Assert.That(player.Resources[ResourceType.Wood], Is.Zero);
+            Assert.That(player.Resources[ResourceType.Ore], Is.EqualTo(1));
+            Assert.That(player.Resources[ResourceType.Brick], Is.Zero);
+            Assert.That(player.Resources[ResourceType.Sheep], Is.Zero);
+            Assert.That(player.Resources[ResourceType.Wheat], Is.Zero);
+            Assert.That(original.Players[1].Resources[ResourceType.Wood], Is.EqualTo(6));
+            Assert.That(player.VictoryPoints, Is.EqualTo(2));
+            Assert.That(original.HexGrid.Corners[settlement.CornerId].BuildingType, Is.EqualTo(BuildingType.City));
+            Assert.That(original.HexGrid.Edges[road.EdgeId].OwnerId, Is.Zero);
+
+            // Keep rolling until the seeded board produces for the city.
+            for (int turn = 0; turn < 40 && original.EconomicState.TotalResourcesProduced == 0; turn++)
+            {
+                int active = original.CurrentTurn.CurrentPlayerId;
+                Play(new RollDiceAction { PlayerId = active });
+                Play(new AdvancePhaseAction { PlayerId = active });
+                Play(new AdvancePhaseAction { PlayerId = active });
+                Play(new EndTurnAction { PlayerId = active });
+            }
+
+            Assert.That(original.EconomicState.TotalResourcesProduced, Is.GreaterThanOrEqualTo(2));
+            Assert.That(original.EconomicState.TotalResourcesProduced % 2, Is.Zero);
+            Assert.That(original.Players[0].Resources.Values.Sum(),
+                Is.EqualTo(1 + original.EconomicState.TotalResourcesProduced));
+            var log = HeadlessActionReplay.Record(seed, 2, 3, 3, actions, opening);
+            var restored = SimulationActionLogSerializer.Deserialize(SimulationActionLogSerializer.Serialize(log));
+            Assert.That(restored.Version, Is.EqualTo(3));
+            var replayed = HeadlessActionReplay.Replay(restored);
+            AssertPublicStateMatches(original, replayed);
+
+            for (int turn = 0; turn < 5; turn++)
+            {
+                int active = original.CurrentTurn.CurrentPlayerId;
+                var roll = new RollDiceAction { PlayerId = active };
+                original = original.ApplyAction(roll);
+                replayed = replayed.ApplyAction(roll);
+                AssertPublicStateMatches(original, replayed);
+                foreach (var action in new IGameAction[]
+                {
+                    new AdvancePhaseAction { PlayerId = active },
+                    new AdvancePhaseAction { PlayerId = active },
+                    new EndTurnAction { PlayerId = active }
+                })
+                {
+                    original = original.ApplyAction(action);
+                    replayed = replayed.ApplyAction(action);
+                }
+            }
+        }
+
+        [Test]
+        public void Version3_RejectsMissingOrInvalidOpeningAndLegacyLogsRejectAnOpening()
+        {
+            var opening = new SimulationOpening(1, 2, 3, 4, 5, 6);
+            var log = HeadlessActionReplay.Record(42, 2, 3, 3, Array.Empty<IGameAction>(), opening);
+            var json = JObject.Parse(SimulationActionLogSerializer.Serialize(log));
+            Assert.Throws<ArgumentException>(() => new SimulationOpening(-1, 0, 0, 0, 0, 0));
+            json["opening"]["wood"] = -1;
+            Assert.Throws<ArgumentException>(() => SimulationActionLogSerializer.Deserialize(json.ToString()));
+            json["opening"]["wood"] = 1;
+            ((JObject)json["opening"]).Remove("gold");
+            Assert.Throws<JsonSerializationException>(() => SimulationActionLogSerializer.Deserialize(json.ToString()));
+            json.Remove("opening");
+            Assert.Throws<ArgumentException>(() => SimulationActionLogSerializer.Deserialize(json.ToString()));
+
+            log.Version = 2;
+            Assert.Throws<ArgumentException>(() => SimulationActionLogSerializer.Serialize(log));
+            log.Version = 1;
+            Assert.Throws<ArgumentException>(() => SimulationActionLogSerializer.Serialize(log));
+        }
+
+        [Test]
+        public void AdvancePhase_RequiresTheActivePlayerAndAValidPhaseAndCarriesNoPayload()
+        {
+            var action = new AdvancePhaseAction { PlayerId = 0 };
+            var state = HeadlessGameState.CreateInitialState(2, 3, 3, 42);
+            Assert.That(action.IsValid(state), Is.False);
+            state = state.ApplyAction(new RollDiceAction { PlayerId = 0 });
+            Assert.That(new AdvancePhaseAction { PlayerId = 1 }.IsValid(state), Is.False);
+            state = state.ApplyAction(action);
+            Assert.That(state.CurrentTurn.Phase, Is.EqualTo(TurnPhase.Trade));
+            state = state.ApplyAction(action);
+            Assert.That(state.CurrentTurn.Phase, Is.EqualTo(TurnPhase.End));
+            Assert.That(action.IsValid(state), Is.False);
+
+            var log = HeadlessActionReplay.Record(42, 2, 3, 3, new[] { action });
+            Assert.That(log.Version, Is.EqualTo(3));
+            Assert.Throws<InvalidOperationException>(() => HeadlessActionReplay.Replay(log));
+            log.Actions[0].EdgeId = 0;
+            Assert.Throws<ArgumentException>(() => SimulationActionLogSerializer.Serialize(log));
+            log.Actions[0].EdgeId = null;
+            log.Version = 2;
+            log.Opening = null;
+            Assert.Throws<ArgumentException>(() => SimulationActionLogSerializer.Serialize(log));
+        }
+
+        [Test]
+        public void AdvancePhaseWithDefaultResources_RecordsAnExplicitZeroOpening()
+        {
+            var log = HeadlessActionReplay.Record(42, 2, 3, 3, new IGameAction[]
+            {
+                new RollDiceAction { PlayerId = 0 },
+                new AdvancePhaseAction { PlayerId = 0 },
+                new AdvancePhaseAction { PlayerId = 0 },
+                new EndTurnAction { PlayerId = 0 }
+            });
+
+            var restored = SimulationActionLogSerializer.Deserialize(SimulationActionLogSerializer.Serialize(log));
+            Assert.That(restored.Version, Is.EqualTo(3));
+            var state = HeadlessActionReplay.Replay(restored);
+            Assert.That(state.CurrentTurn.CurrentPlayerId, Is.EqualTo(1));
+            Assert.That(state.Players.Values.SelectMany(player => player.Resources.Values), Is.All.Zero);
+        }
+
+        [Test]
+        public void ExplicitOpening_RequiresEndPhaseButLegacyTurnsRemainReplayable()
+        {
+            var opening = new SimulationOpening(0, 0, 0, 0, 0, 0);
+            var actions = new IGameAction[] { new RollDiceAction { PlayerId = 0 }, new EndTurnAction { PlayerId = 0 } };
+            var state = HeadlessGameState.CreateInitialState(2, 3, 3, 42, opening).ApplyAction(actions[0]);
+            Assert.That(actions[1].IsValid(state), Is.False);
+            Assert.That(actions[1].IsValid(state.Clone()), Is.False);
+            var log = HeadlessActionReplay.Record(42, 2, 3, 3, actions, opening);
+            Assert.Throws<InvalidOperationException>(() => HeadlessActionReplay.Replay(log));
+
+            var legacy = HeadlessActionReplay.Record(42, 2, 3, 3, actions);
+            Assert.That(legacy.Version, Is.EqualTo(1));
+            Assert.That(HeadlessActionReplay.Replay(legacy).CurrentTurn.CurrentPlayerId, Is.EqualTo(1));
+            legacy.Version = 2;
+            Assert.That(HeadlessActionReplay.Replay(legacy).CurrentTurn.CurrentPlayerId, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void Version3_RejectsDisconnectedRoadAndTradeBeforeTheTradePhase()
+        {
+            var opening = new SimulationOpening(6, 2, 1, 3, 3, 0);
+            foreach (var invalid in new IGameAction[]
+            {
+                new PlaceRoadAction(0, 0),
+                new BankTradeAction(0, ResourceType.Wood, ResourceType.Ore, 4, 1)
+            })
+            {
+                var log = HeadlessActionReplay.Record(42, 2, 3, 3,
+                    new IGameAction[] { new RollDiceAction { PlayerId = 0 }, invalid }, opening);
+                var error = Assert.Throws<InvalidOperationException>(() => HeadlessActionReplay.Replay(log));
+                Assert.That(error.Message, Does.Contain("index 1"));
+            }
+        }
+
+        [TestCase(ResourceType.Ore, 1, 1)]
+        [TestCase(ResourceType.Ore, 4, 2)]
+        [TestCase(ResourceType.Wood, 4, 1)]
+        public void Version3_RejectsIllegalBankTrades(ResourceType target, int give, int receive)
+        {
+            var opening = new SimulationOpening(6, 2, 1, 3, 3, 0);
+            var log = HeadlessActionReplay.Record(42, 2, 3, 3, new IGameAction[]
+            {
+                new RollDiceAction { PlayerId = 0 },
+                new AdvancePhaseAction { PlayerId = 0 },
+                new BankTradeAction(0, ResourceType.Wood, target, give, receive)
+            }, opening);
+            var error = Assert.Throws<InvalidOperationException>(() => HeadlessActionReplay.Replay(log));
+            Assert.That(error.Message, Does.Contain("index 2"));
         }
 
         [Test]
@@ -94,7 +289,7 @@ namespace CoreLogic.Tests
         [Test]
         public void Replay_RejectsUnknownActionIdentifier()
         {
-            var log = HeadlessActionReplay.Record(5, 2, 3, 3, new IGameAction[0]);
+            var log = HeadlessActionReplay.Record(5, 2, 3, 3, Array.Empty<IGameAction>());
             log.Actions.Add(new SimulationActionRecord { ActionId = "unknown", PlayerId = 0 });
 
             Assert.Throws<NotSupportedException>(() => HeadlessActionReplay.Replay(log));
@@ -106,8 +301,8 @@ namespace CoreLogic.Tests
             const string missingSeed = "{\"version\":1,\"playerCount\":2,\"gridWidth\":3,\"gridHeight\":3,\"actions\":[]}";
             Assert.Throws<JsonSerializationException>(() => SimulationActionLogSerializer.Deserialize(missingSeed));
 
-            var log = HeadlessActionReplay.Record(5, 2, 3, 3, new IGameAction[0]);
-            string future = SimulationActionLogSerializer.Serialize(log).Replace("\"version\":1", "\"version\":3");
+            var log = HeadlessActionReplay.Record(5, 2, 3, 3, Array.Empty<IGameAction>());
+            string future = SimulationActionLogSerializer.Serialize(log).Replace("\"version\":1", "\"version\":4");
             Assert.Throws<ArgumentException>(() => SimulationActionLogSerializer.Deserialize(future));
         }
 
@@ -128,6 +323,7 @@ namespace CoreLogic.Tests
             var restored = SimulationActionLogSerializer.Deserialize(SimulationActionLogSerializer.Serialize(log));
 
             Assert.That(restored.Version, Is.EqualTo(2));
+            Assert.That(restored.Opening, Is.Null);
             Assert.That(restored.Actions.Count, Is.EqualTo(actions.Length));
             for (int i = 0; i < actions.Length; i++)
             {
@@ -249,7 +445,7 @@ namespace CoreLogic.Tests
         [Test]
         public void Serializer_RejectsPlayerIdOutsideStartingPlayers()
         {
-            var log = HeadlessActionReplay.Record(5, 2, 3, 3, new IGameAction[0]);
+            var log = HeadlessActionReplay.Record(5, 2, 3, 3, Array.Empty<IGameAction>());
             log.Actions.Add(new SimulationActionRecord { ActionId = "roll_dice", PlayerId = 2 });
 
             Assert.Throws<ArgumentException>(() => SimulationActionLogSerializer.Serialize(log));

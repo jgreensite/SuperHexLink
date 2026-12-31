@@ -128,7 +128,7 @@ namespace CoreLogic.Tests
             var state = HeadlessGameState.CreateInitialState(2, 2, 2, 42)
                 .ApplyAction(new RollDiceAction { PlayerId = 0 });
             var grid = state.HexGrid;
-            Assert.That(state.GetValidMoves(), Is.Empty);
+            Assert.That(state.GetValidMoves().Single(), Is.TypeOf<AdvancePhaseAction>());
 
             var resources = state.Players[0].Resources;
             foreach (var resource in resources.Keys.ToArray())

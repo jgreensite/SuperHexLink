@@ -7,18 +7,28 @@ namespace SuperHexLink.Simulation
 {
     /// <summary>
     /// Records and replays the existing headless simulation actions.
-    /// Turn-only logs retain version 1; build and trade payloads require version 2.
+    /// Turn-only logs use version 1. Build and trade payloads use version 2.
+    /// Version 3 adds an explicit opening and phase transitions.
     /// </summary>
     public static class HeadlessActionReplay
     {
         public static SimulationActionLog Record(
             int seed, int playerCount, int gridWidth, int gridHeight, IEnumerable<IGameAction> actions)
         {
+            return Record(seed, playerCount, gridWidth, gridHeight, actions, null);
+        }
+
+        public static SimulationActionLog Record(
+            int seed, int playerCount, int gridWidth, int gridHeight, IEnumerable<IGameAction> actions,
+            SimulationOpening opening)
+        {
             if (actions == null)
                 throw new ArgumentNullException(nameof(actions));
 
             var log = new SimulationActionLog
             {
+                Version = opening == null ? 1 : 3,
+                Opening = opening,
                 Seed = seed,
                 PlayerCount = playerCount,
                 GridWidth = gridWidth,
@@ -28,8 +38,15 @@ namespace SuperHexLink.Simulation
             foreach (var action in actions)
             {
                 var record = EncodeAction(action);
-                if (record.ActionId != "roll_dice" && record.ActionId != "end_turn")
+                if (action is AdvancePhaseAction)
+                {
+                    log.Version = 3;
+                    log.Opening = opening ?? SimulationOpening.Empty;
+                }
+                else if (log.Version == 1 && record.ActionId != "roll_dice" && record.ActionId != "end_turn")
+                {
                     log.Version = 2;
+                }
 
                 log.Actions.Add(record);
             }
@@ -41,7 +58,8 @@ namespace SuperHexLink.Simulation
         public static HeadlessGameState Replay(SimulationActionLog log)
         {
             SimulationActionLogSerializer.Validate(log);
-            var state = HeadlessGameState.CreateInitialState(log.PlayerCount, log.GridWidth, log.GridHeight, log.Seed);
+            var state = HeadlessGameState.CreateInitialState(
+                log.PlayerCount, log.GridWidth, log.GridHeight, log.Seed, log.Opening);
 
             for (int index = 0; index < log.Actions.Count; index++)
             {
@@ -70,6 +88,7 @@ namespace SuperHexLink.Simulation
 
             switch (action)
             {
+                case AdvancePhaseAction _:
                 case RollDiceAction roll when roll.GetType() == typeof(RollDiceAction):
                 case EndTurnAction end when end.GetType() == typeof(EndTurnAction):
                     break;
@@ -103,6 +122,8 @@ namespace SuperHexLink.Simulation
             {
                 case "roll_dice":
                     return new RollDiceAction { PlayerId = record.PlayerId };
+                case "advance_phase":
+                    return new AdvancePhaseAction { PlayerId = record.PlayerId };
                 case "end_turn":
                     return new EndTurnAction { PlayerId = record.PlayerId };
                 case "place_settlement":

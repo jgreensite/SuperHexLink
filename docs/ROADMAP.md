@@ -27,8 +27,8 @@ The implementation is present. Fresh Editor verification remains open.
 
 ## v0.6.0 — Deterministic gameplay
 
-1. Define starting placement and resources, then add a legal transition from build to trade. The headless grid now provides shared corners, edges and adjacency (E9-F1-S3).
-2. Verify legal builds, production and bank trades from initial state. Close E5-F1-S2 only when replay reproduces the complete state and subsequent dice.
+1. Review the deterministic headless topology (E9-F1-S3) and the version 3 opening and phase transitions (E5-F1-S2).
+2. Verify legal builds, production and bank trades from initial state on hosted CI. Compare the complete public state, adjacency and subsequent dice.
 3. Specify a multi-zone board layout and verify seeded generation, validation and serialization before implementing rules of play.
 
 ## v1.0.0 — Multiplayer
