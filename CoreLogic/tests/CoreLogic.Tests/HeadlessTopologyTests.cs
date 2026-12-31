@@ -47,6 +47,105 @@ namespace CoreLogic.Tests
         }
 
         [Test]
+        public void AxialLayout_HasCanonicalIdsAndPreservesHolesAndDisconnectedCells()
+        {
+            var cells = HexGrid.GetNeighbors(new AxialCoord(0, 0))
+                .Append(new AxialCoord(20, 10))
+                .ToArray();
+            var grid = HexGridData.CreateFromCells(cells);
+            var reversed = HexGridData.CreateFromCells(cells.Reverse());
+
+            Assert.That(grid.Hexes.Count, Is.EqualTo(7));
+            Assert.That(grid.Corners.Count, Is.EqualTo(30));
+            Assert.That(grid.Edges.Count, Is.EqualTo(36));
+            var expected = cells.OrderBy(cell => cell.Q).ThenBy(cell => cell.R).ToArray();
+            for (int id = 0; id < expected.Length; id++)
+            {
+                var hex = grid.Hexes[id];
+                Assert.That(hex.HexId, Is.EqualTo(id));
+                Assert.That(new AxialCoord(hex.Q, hex.R), Is.EqualTo(expected[id]));
+                Assert.That(hex.ProductionNumber, Is.Zero);
+                Assert.That(reversed.Hexes[id].Q, Is.EqualTo(hex.Q));
+                Assert.That(reversed.Hexes[id].R, Is.EqualTo(hex.R));
+            }
+
+            // The six cells around the hole share six edges. The remote cell shares none.
+            var incident = grid.Corners.Keys.ToDictionary(id => id, grid.GetAdjacentHexes);
+            Assert.That(incident.Values.Count(hexes => hexes.Count == 2), Is.EqualTo(12));
+            Assert.That(incident.Values.All(hexes => hexes.Count <= 2), Is.True);
+            var remote = incident.Where(pair => pair.Value.Contains(6)).Select(pair => pair.Key).ToArray();
+            Assert.That(remote.Length, Is.EqualTo(6));
+            foreach (int corner in remote)
+            {
+                Assert.That(incident[corner].Single(), Is.EqualTo(6));
+                Assert.That(grid.GetAdjacentCorners(corner).All(remote.Contains), Is.True);
+            }
+
+            foreach (int id in grid.Corners.Keys)
+            {
+                Assert.That(reversed.GetAdjacentHexes(id), Is.EqualTo(incident[id]));
+                Assert.That(reversed.GetAdjacentCorners(id), Is.EqualTo(grid.GetAdjacentCorners(id)));
+            }
+
+            foreach (int id in grid.Edges.Keys)
+                Assert.That(reversed.Edges[id], Is.EqualTo(grid.Edges[id]));
+        }
+
+        [Test]
+        public void AxialLayout_RejectsDuplicatesAndAcceptsAnEmptyMask()
+        {
+            var cell = new AxialCoord(-2, 1);
+            Assert.Throws<ArgumentException>(() => HexGridData.CreateFromCells(
+                new[] { cell, new AxialCoord(3, 4), cell }));
+            Assert.Throws<ArgumentNullException>(() => HexGridData.CreateFromCells(null));
+
+            var empty = HexGridData.CreateFromCells(Array.Empty<AxialCoord>());
+            Assert.That(empty.Hexes, Is.Empty);
+            Assert.That(empty.Corners, Is.Empty);
+            Assert.That(empty.Edges, Is.Empty);
+        }
+
+        [Test]
+        public void AxialLayout_ExtremeCoordinatesDoNotWrapIntoNeighbors()
+        {
+            var grid = HexGridData.CreateFromCells(new[]
+            {
+                new AxialCoord(int.MinValue, 0),
+                new AxialCoord(int.MaxValue, 0)
+            });
+            Assert.That(grid.Corners.Count, Is.EqualTo(12));
+            Assert.That(grid.Edges.Count, Is.EqualTo(12));
+            Assert.That(grid.Corners.Keys.All(id => grid.GetAdjacentHexes(id).Count == 1), Is.True);
+        }
+
+        [Test]
+        public void AxialLayout_RectangularIdsMatchSeededBoardsAndExistingReplayLocations()
+        {
+            var cells = from q in Enumerable.Range(0, 3)
+                        from r in Enumerable.Range(0, 4)
+                        select new AxialCoord(q, r);
+            var grid = HexGridData.CreateFromCells(cells.Reverse());
+            var seeded = HeadlessGameState.CreateInitialState(2, 3, 4, 42).HexGrid;
+
+            foreach (var hex in grid.Hexes.Values)
+            {
+                Assert.That(hex.HexId, Is.EqualTo(hex.Q * 4 + hex.R));
+                Assert.That(seeded.Hexes[hex.HexId].Q, Is.EqualTo(hex.Q));
+                Assert.That(seeded.Hexes[hex.HexId].R, Is.EqualTo(hex.R));
+            }
+
+            foreach (int id in grid.Corners.Keys)
+                Assert.That(grid.GetAdjacentHexes(id), Is.EqualTo(seeded.GetAdjacentHexes(id)));
+            foreach (int id in grid.Edges.Keys)
+                Assert.That(grid.Edges[id], Is.EqualTo(seeded.Edges[id]));
+
+            // First hex and its positive-Q neighbor share edge 5, between corners 0 and 5.
+            Assert.That(grid.GetAdjacentHexes(0), Has.Count.EqualTo(2).And.Contains(0).And.Contains(4));
+            Assert.That(grid.Edges[5].Corner1Id, Is.Zero);
+            Assert.That(grid.Edges[5].Corner2Id, Is.EqualTo(5));
+        }
+
+        [Test]
         public void EveryAxialNeighborSharesExactlyOneEdgeAndItsEndpoints()
         {
             var grid = HeadlessGameState.CreateInitialState(2, 4, 3, 17).HexGrid;

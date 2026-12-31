@@ -44,6 +44,15 @@ CoreLogic/
 - `HexGridData` assigns IDs in axial order. For a given board shape, IDs are independent of resources and seed.
 - `IGameAction` and `HeadlessActionReplay` use the same build rules as move generation.
 
+For a nonrectangular board, pass unique axial cells to `HexGridData.CreateFromCells`. The factory assigns IDs in ascending Q then R order, leaves gaps empty and connects only adjacent cells. For example, the six neighbors of the origin form a ring with a hole.
+
+```csharp
+var cells = HexGrid.GetNeighbors(new AxialCoord(0, 0));
+var ring = HexGridData.CreateFromCells(cells);
+```
+
+The factory builds geometry without drawing random values. Assign terrain and production numbers separately before using the board for gameplay.
+
 ### Replay formats
 
 Version 1 records rolls and turn endings. Version 2 adds build and trade payloads. Both retain the original empty inventory and allow ending a turn directly after a roll.

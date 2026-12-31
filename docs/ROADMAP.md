@@ -4,7 +4,7 @@
 > See [`BACKLOG.md`](../BACKLOG.md) for full Epic/Story detail and acceptance criteria.
 > See [`TODO.md`](TODO.md) for immediate tactical work items and tech debt.
 
-**Last updated**: 30 December 2026
+**Last updated**: 31 December 2026
 
 ## Current work on production-grade-review
 
@@ -27,9 +27,10 @@ The implementation is present. Fresh Editor verification remains open.
 
 ## v0.6.0 — Deterministic gameplay
 
-1. Review the deterministic headless topology (E9-F1-S3) and the version 3 opening and phase transitions (E5-F1-S2).
-2. Verify legal builds, production and bank trades from initial state on hosted CI. Compare the complete public state, adjacency and subsequent dice.
-3. Specify a multi-zone board layout and verify seeded generation, validation and serialization before implementing rules of play.
+[PR #24](https://github.com/jgreensite/SuperHexLink/pull/24) merged deterministic headless topology. [PR #26](https://github.com/jgreensite/SuperHexLink/pull/26) verified legal builds, production and bank trades from an explicit opening, including subsequent dice rolls.
+
+1. Build topology from arbitrary axial cells while preserving rectangular replay IDs (E9-F1-S4).
+2. Define zones and generate two distinct boards from configuration. Verify seeded generation, validation and serialization before implementing rules of play.
 
 ## v1.0.0 — Multiplayer
 

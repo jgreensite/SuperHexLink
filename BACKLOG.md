@@ -206,7 +206,7 @@
   - **AC**: All player actions are serializable. Replay from action log reproduces exact game state.
   - **Merged**: [PR #19](https://github.com/jgreensite/SuperHexLink/pull/19) added version 1 dice and end-turn replay. [42 tests passed](https://github.com/jgreensite/SuperHexLink/actions/runs/51542206131).
   - **Merged**: [PR #22](https://github.com/jgreensite/SuperHexLink/pull/22) extends the log to six action types. [56 tests passed](https://github.com/jgreensite/SuperHexLink/actions/runs/52459364546) at `4754f02`, including a trade on prepared state, rejection of an invalid build and validation of trade resource names when reading and writing logs.
-  - **Verification**: Version 3 records an explicit opening inventory and phase transitions. The seeded scenario builds a settlement and road, upgrades to a city, trades and produces resources. The replay test compares public state, adjacency and subsequent dice. Independent review and hosted verification are pending.
+  - **Merged**: [PR #26](https://github.com/jgreensite/SuperHexLink/pull/26) records an explicit opening inventory and phase transitions in version 3. The seeded scenario builds a settlement and road, upgrades to a city, trades and produces resources. The replay test compares public state, adjacency and subsequent dice. [82 tests passed](https://github.com/jgreensite/SuperHexLink/actions/runs/52912853560). Issue #20 remains open for follow-up.
 
 ### Feature 5.2: State Synchronization
 
@@ -315,6 +315,9 @@
   - **AC**: A single hex has six corners and six edges. Adjacent hexes share one edge and its two endpoints. Test boundaries and repeated generation without changing the seeded dice sequence.
   - **Tests**: Run the CoreLogic suite without Unity. Verify the topology independently of the current partial state equality methods.
 
+- [ ] **E9-F1-S4** Build headless topology from an explicit axial cell set
+  - **AC**: Reordered cells produce the same IDs. Preserve negative coordinates, gaps and disconnected regions. Reject duplicates. Rectangular boards retain existing replay locations and seeded dice.
+
 ### Feature 9.2: Unity↔CoreLogic Bridge
 
 - [ ] **E9-F2-S1** Create `UnityGameStateBridge` — extract scene state to `HeadlessGameState` and apply back
@@ -344,5 +347,5 @@ Commit `140cfe2` added these files. Editor execution remains part of #16.
 | `v0.3.0` — Senior Uplift | Done | ✅ Code quality, CI, docs, security, perf, onboarding |
 | `v0.4.0` — Gameplay MVP | Implemented | Gameplay, rules and initial headless simulation |
 | `v0.5.0` — Lua + Bridge | Verification pending | Implementation and Editor tests present. Verify under #16. |
-| `v0.6.0` — Deterministic simulation | In progress | Seeded turns and replay merged. Payload review and headless topology remain. |
+| `v0.6.0` — Deterministic simulation | In progress | Headless topology and legal replay merged. Multi-zone layout work is next. |
 | `v1.0.0` — Multiplayer | Planned | Authoritative server and lobby (E5-F2) |
