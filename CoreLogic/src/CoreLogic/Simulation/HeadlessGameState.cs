@@ -523,6 +523,30 @@ namespace SuperHexLink.Simulation
         public Dictionary<int, CornerData> Corners { get; set; }
         public Dictionary<int, EdgeData> Edges { get; set; }
 
+        /// <summary>
+        /// Build a layout from unique axial cells, assigning IDs in ascending Q then R order.
+        /// Omitted cells stay empty. The caller supplies terrain and production after generation.
+        /// </summary>
+        public static HexGridData CreateFromCells(IEnumerable<AxialCoord> cells)
+        {
+            if (cells == null)
+                throw new ArgumentNullException(nameof(cells));
+
+            var hexes = new Dictionary<int, HexData>();
+            AxialCoord? previous = null;
+            foreach (var cell in cells.OrderBy(c => c.Q).ThenBy(c => c.R))
+            {
+                if (previous.HasValue && previous.Value.Equals(cell))
+                    throw new ArgumentException($"Duplicate axial cell {cell}.", nameof(cells));
+
+                int id = hexes.Count;
+                hexes.Add(id, new HexData { HexId = id, Q = cell.Q, R = cell.R });
+                previous = cell;
+            }
+
+            return CreateGrid(hexes);
+        }
+
         public static HexGridData CreateRandomGrid(int width, int height)
         {
             var random = new SeededRandom(new Random().Next());
@@ -531,14 +555,7 @@ namespace SuperHexLink.Simulation
 
         internal static HexGridData CreateRandomGrid(int width, int height, ref SeededRandom random)
         {
-            var grid = new HexGridData
-            {
-                Hexes = new Dictionary<int, HexData>(),
-                Corners = new Dictionary<int, CornerData>(),
-                Edges = new Dictionary<int, EdgeData>()
-            };
-
-            // Generate hex grid
+            var hexes = new Dictionary<int, HexData>();
             var resourceTypes = (ResourceType[])Enum.GetValues(typeof(ResourceType));
             
             for (int q = 0; q < width; q++)
@@ -546,7 +563,7 @@ namespace SuperHexLink.Simulation
                 for (int r = 0; r < height; r++)
                 {
                     var hexId = q * height + r;
-                    grid.Hexes[hexId] = new HexData
+                    hexes[hexId] = new HexData
                     {
                         HexId = hexId,
                         Q = q,
@@ -558,20 +575,31 @@ namespace SuperHexLink.Simulation
                 }
             }
 
-            grid.GenerateTopology();
+            return CreateGrid(hexes);
+        }
 
+        private static HexGridData CreateGrid(Dictionary<int, HexData> hexes)
+        {
+            var grid = new HexGridData
+            {
+                Hexes = hexes,
+                Corners = new Dictionary<int, CornerData>(),
+                Edges = new Dictionary<int, EdgeData>()
+            };
+            grid.GenerateTopology();
             return grid;
         }
 
         private void GenerateTopology()
         {
-            var cornerIds = new Dictionary<AxialCoord, int>();
+            var cornerIds = new Dictionary<(long Q, long R), int>();
             var endpoints = new HashSet<(int, int)>();
             _hexesByCorner = new Dictionary<int, List<int>>();
 
-            // Assign IDs in axial order, independent of dictionary iteration and the seed.
-            foreach (var hex in Hexes.Values.OrderBy(h => h.Q).ThenBy(h => h.R))
+            // Both factories assign contiguous IDs in axial order.
+            for (int hexId = 0; hexId < Hexes.Count; hexId++)
             {
+                var hex = Hexes[hexId];
                 var keys = CoreLogic.Grid.HexGrid.GetCornerKeys(new AxialCoord(hex.Q, hex.R));
                 var ring = new List<int>(6);
                 foreach (var key in keys)
