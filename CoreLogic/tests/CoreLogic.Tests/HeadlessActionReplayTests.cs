@@ -111,7 +111,8 @@ namespace CoreLogic.Tests
 
             Assert.That(original.EconomicState.TotalResourcesProduced, Is.GreaterThanOrEqualTo(2));
             Assert.That(original.EconomicState.TotalResourcesProduced % 2, Is.Zero);
-            Assert.That(player.Resources.Values.Sum(), Is.EqualTo(1 + original.EconomicState.TotalResourcesProduced));
+            Assert.That(original.Players[0].Resources.Values.Sum(),
+                Is.EqualTo(1 + original.EconomicState.TotalResourcesProduced));
             var log = HeadlessActionReplay.Record(seed, 2, 3, 3, actions, opening);
             var restored = SimulationActionLogSerializer.Deserialize(SimulationActionLogSerializer.Serialize(log));
             Assert.That(restored.Version, Is.EqualTo(3));
