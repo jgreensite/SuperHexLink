@@ -15,16 +15,16 @@ jobs:
     name: CoreLogic (.NET 8)
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Set up .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
       - name: Test CoreLogic
         run: dotnet test CoreLogic/tests/CoreLogic.Tests/CoreLogic.Tests.csproj --configuration Debug --verbosity minimal --logger "trx;LogFileName=corelogic.trx" --results-directory TestResults
       - name: Publish CoreLogic test results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: corelogic-test-results
           path: TestResults/corelogic.trx
