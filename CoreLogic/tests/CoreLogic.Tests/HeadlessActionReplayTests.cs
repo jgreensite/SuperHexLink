@@ -51,8 +51,9 @@ namespace CoreLogic.Tests
 
         private static void AssertPublicStateMatches(HeadlessGameState expected, HeadlessGameState actual)
         {
-            // State equality omits ownership, roads, building details and other replay data.
-            // Compare public values structurally and test the private dice stream separately.
+            Assert.That(actual.Equals(expected), Is.True);
+            Assert.That(actual.GetHashCode(), Is.EqualTo(expected.GetHashCode()));
+            // Also compare public fields outside simulation equality and test the private dice stream separately.
             Assert.That(JToken.FromObject(actual), Is.EqualTo(JToken.FromObject(expected)));
             foreach (int cornerId in expected.HexGrid.Corners.Keys)
             {
@@ -118,6 +119,16 @@ namespace CoreLogic.Tests
             Assert.That(restored.Version, Is.EqualTo(3));
             var replayed = HeadlessActionReplay.Replay(restored);
             AssertPublicStateMatches(original, replayed);
+
+            var movedRoad = replayed.Clone();
+            movedRoad.Players[0].Roads.Values.Single().LocationId++;
+            Assert.That(original.Equals(movedRoad), Is.False);
+            var movedCity = replayed.Clone();
+            movedCity.Players[0].Buildings.Values.Single().LocationId++;
+            Assert.That(original.Equals(movedCity), Is.False);
+            var missingRoad = replayed.Clone();
+            missingRoad.Players[0].Roads.Clear();
+            Assert.That(original.Equals(missingRoad), Is.False);
 
             for (int turn = 0; turn < 5; turn++)
             {
