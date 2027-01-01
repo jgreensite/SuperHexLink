@@ -206,7 +206,8 @@
   - **AC**: All player actions are serializable. Replay from action log reproduces exact game state.
   - **Merged**: [PR #19](https://github.com/jgreensite/SuperHexLink/pull/19) added version 1 dice and end-turn replay. [42 tests passed](https://github.com/jgreensite/SuperHexLink/actions/runs/51542206131).
   - **Merged**: [PR #22](https://github.com/jgreensite/SuperHexLink/pull/22) extends the log to six action types. [56 tests passed](https://github.com/jgreensite/SuperHexLink/actions/runs/52459364546) at `4754f02`, including a trade on prepared state, rejection of an invalid build and validation of trade resource names when reading and writing logs.
-  - **Merged**: [PR #26](https://github.com/jgreensite/SuperHexLink/pull/26) records an explicit opening inventory and phase transitions in version 3. The seeded scenario builds a settlement and road, upgrades to a city, trades and produces resources. The replay test compares public state, adjacency and subsequent dice. [82 tests passed](https://github.com/jgreensite/SuperHexLink/actions/runs/52912853560). Issue #20 remains open for follow-up.
+  - **Merged**: [PR #26](https://github.com/jgreensite/SuperHexLink/pull/26) records an explicit opening inventory and phase transitions in version 3. The seeded scenario builds a settlement and road, upgrades to a city, trades and produces resources. The replay test compares public state, adjacency and subsequent dice. [82 tests passed](https://github.com/jgreensite/SuperHexLink/actions/runs/52912853560).
+  - **Remaining**: Full `HeadlessGameState.Equals` comparison (including road and building locations) and cross-client equivalence remain open under E5-F1-S1 / #20.
 
 ### Feature 5.2: State Synchronization
 
@@ -315,8 +316,9 @@
   - **AC**: A single hex has six corners and six edges. Adjacent hexes share one edge and its two endpoints. Test boundaries and repeated generation without changing the seeded dice sequence.
   - **Tests**: Run the CoreLogic suite without Unity. Verify the topology independently of the current partial state equality methods.
 
-- [ ] **E9-F1-S4** Build headless topology from an explicit axial cell set
+- [x] **E9-F1-S4** Build headless topology from an explicit axial cell set
   - **AC**: Reordered cells produce the same IDs. Preserve negative coordinates, gaps and disconnected regions. Reject duplicates. Rectangular boards retain existing replay locations and seeded dice.
+  - **Merged**: [PR #27](https://github.com/jgreensite/SuperHexLink/pull/27) (`58f1d87e`, [89/89 CI](https://github.com/jgreensite/SuperHexLink/actions/runs/52917023261)) implemented `HexGridData.CreateFromCells`. Followed by [PR #28](https://github.com/jgreensite/SuperHexLink/pull/28) (`03fa5f58`, `MapValidationResult` in CoreLogic, [85/85 CI](https://github.com/jgreensite/SuperHexLink/actions/runs/52916348047)), [PR #29](https://github.com/jgreensite/SuperHexLink/pull/29) (`a024105d`, `BoardZone`/`BoardLayout`, [94/94 CI](https://github.com/jgreensite/SuperHexLink/actions/runs/52917749682)), [PR #31](https://github.com/jgreensite/SuperHexLink/pull/31) (`d3a4a4a6`, `ZoneTerrainInventory`/`AllocateTerrain`, [103/103 CI](https://github.com/jgreensite/SuperHexLink/actions/runs/52947431163)), and [PR #32](https://github.com/jgreensite/SuperHexLink/pull/32) (`dff03222`, `ZoneTokenInventory`/`AllocateTokens`/`ValidateTokenAdjacency`, [113/113 CI](https://github.com/jgreensite/SuperHexLink/actions/runs/52947794874)).
 
 ### Feature 9.2: Unity↔CoreLogic Bridge
 

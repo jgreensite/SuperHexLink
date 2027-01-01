@@ -22,6 +22,13 @@ dotnet test CoreLogic\tests\CoreLogic.Tests\CoreLogic.Tests.csproj
 - `main` after PR #17 had 27 tests.
 - `production-grade-review` after PR #19 had [42 passing tests](https://github.com/jgreensite/SuperHexLink/actions/runs/51542206131).
 - PR #22 at `4754f02` had [56 passing tests](https://github.com/jgreensite/SuperHexLink/actions/runs/52459364546). The earlier [49-test run](https://github.com/jgreensite/SuperHexLink/actions/runs/52257760492) at `ab240d0` preceded seven trade resource validation cases.
+- PR #26 (`c1645c7c`, v3 replay) had [82 passing tests](https://github.com/jgreensite/SuperHexLink/actions/runs/52912853560).
+- PR #28 (`03fa5f58`, `MapValidationResult`) had [85 passing tests](https://github.com/jgreensite/SuperHexLink/actions/runs/52916348047).
+- PR #27 (`58f1d87e`, `E9-F1-S4` axial topology) had [89 passing tests](https://github.com/jgreensite/SuperHexLink/actions/runs/52917023261).
+- PR #29 (`a024105d`, multi-zone `BoardLayout`) had [94 passing tests](https://github.com/jgreensite/SuperHexLink/actions/runs/52917749682).
+- PR #31 (`d3a4a4a6`, `AllocateTerrain`) had [103 passing tests](https://github.com/jgreensite/SuperHexLink/actions/runs/52947431163).
+- PR #32 (`dff03222`, `AllocateTokens` / `ValidateTokenAdjacency`) had [113 passing tests](https://github.com/jgreensite/SuperHexLink/actions/runs/52947794874).
+- PR #33 (`2a0e31b4`, GitHub Actions `v7`/`v6`) had [113 passing tests](https://github.com/jgreensite/SuperHexLink/actions/runs/52952925014).
 
 Use the count for the checked-out revision. The simulation tests reference the same CoreLogic assembly used by Unity. Run `scripts/deploy-corelogic-to-unity.cmd` before opening the Editor after changing CoreLogic.
 
@@ -106,6 +113,11 @@ git push --no-verify
 - `HexStateTests.cs` - State model tests
 - `SeededSimulationTests.cs` - Reproducible boards and dice
 - `HeadlessActionReplayTests.cs` - Versioned logs and replay validation
+- `HeadlessTopologyTests.cs` - Deterministic corners, edges, adjacency, and explicit axial cell topology
+- `MapValidationResultTests.cs` - CoreLogic validation result types
+- `BoardLayoutTests.cs` - Multi-zone layout membership and canonical ordering
+- `BoardTerrainTests.cs` - Seeded per-zone terrain allocation
+- `BoardTokenTests.cs` - Seeded per-zone token allocation and adjacency validation
 
 **Running specific tests:**
 ```powershell
@@ -136,16 +148,23 @@ dotnet test --filter FullyQualifiedName~HexGrid_AxialToCube
 
 ### CI workflows
 
-The required `CoreLogic (.NET 8)` job uses `windows-latest` and `global.json`. It runs for pushes to `main` and PRs targeting `main`. The workflow uploads `TestResults/corelogic.trx` even when tests fail.
-
-For a PR targeting `production-grade-review`, run the same workflow manually on the reviewed branch. Verify that the run head matches the PR head.
+The required `CoreLogic (.NET 8)` job uses `windows-latest`, `global.json`, `actions/checkout@v7`, `actions/setup-dotnet@v6`, and `actions/upload-artifact@v7`. It runs automatically on pushes and PRs targeting `main` or `production-grade-review` (since [PR #30](https://github.com/jgreensite/SuperHexLink/pull/30)) and supports manual dispatch. The workflow uploads `TestResults/corelogic.trx` even when tests fail.
 
 ```powershell
 $branch = git branch --show-current
 gh workflow run ci.yml --ref $branch
 ```
 
-The Unity EditMode workflow is manual and requires a licensed self-hosted Windows runner. Track Editor readiness under [issue #16](https://github.com/jgreensite/SuperHexLink/issues/16).
+The Unity EditMode workflow is manual and requires a licensed self-hosted Windows runner (Actions Runner `>= v2.327.1` for Node 24 actions). Track Editor readiness under [issue #16](https://github.com/jgreensite/SuperHexLink/issues/16).
+
+#### Local Unity admission gate (`TASK-393`)
+
+Before launching Unity locally on a shared host (replacing the old `<2,048 MiB` cold swap-occupancy veto), verify a fresh live sample meets the per-host pressure-based gate:
+- `available RAM >= 8 GiB`
+- Low active swap-out paging (`so` near `0` in `vmstat 1 2`)
+- Windows `FreeCommitGiB` headroom
+- `C:` real physical free space `>= 10 GB`
+- No local 27B/35B GPU model (Ollama/Basalt) running simultaneously on the same host
 
 ### Viewing CI Results
 

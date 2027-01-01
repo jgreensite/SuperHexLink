@@ -3,7 +3,7 @@
 > **For the full product roadmap** (Epics, Features, Stories), see [`BACKLOG.md`](../BACKLOG.md).
 > This file tracks immediate tactical work items and known technical debt.
 
-**Last updated**: 28 December 2026
+**Last updated**: 1 January 2027
 
 ---
 
@@ -59,10 +59,9 @@
 
 | Priority | Item | Backlog ID |
 |---|---|---|
-| High | Review [PR #22](https://github.com/jgreensite/SuperHexLink/pull/22) for versioned build and trade payloads. The [corrected candidate passed 56 tests](https://github.com/jgreensite/SuperHexLink/actions/runs/52459364546). | E5-F1-S2 |
-| High | Generate stable corners, edges and adjacency for the headless board. | E9-F1-S3 |
-| High | Verify full state equivalence after legal placement, production and trading. | E5-F1-S1, E5-F1-S2 |
-| High | Verify licensed Editor execution under [#16](https://github.com/jgreensite/SuperHexLink/issues/16). | E2-F1-S5 |
+| High | Build deterministic layout retry/constraint generator + JSON serialization round-trip on top of `BoardLayout` (`#29/#31/#32`). | v0.6.0 |
+| High | Verify full state equivalence (including road/building locations) across clients after placement, production and trading. | E5-F1-S1, E5-F1-S2 |
+| High | Verify licensed Editor execution under [#16](https://github.com/jgreensite/SuperHexLink/issues/16) using the per-host pressure-based admission gate. | E2-F1-S5 |
 | Medium | Add CoreLogic coverage reporting. | E2-F1-S6 |
 | Low | Async save with progress callback. | E3-F3-S2 |
 
@@ -70,9 +69,8 @@
 
 | Severity | Issue | Backlog Ref |
 |----------|-------|-------------|
-| High | Headless grid lacks corners, edges and adjacency. | E9-F1-S3 |
 | High | Headless state equality omits road and building locations. Verify those explicitly in replay tests. | E5-F1-S2 |
-| High | Lua, scene bridge and five Editor test files exist. Verify their execution in Unity. | E8-F2-S1, E9-F2-S1, E9-F3 |
+| High | Lua, scene bridge and five Editor test files exist. Verify their execution in Unity (and confirm self-hosted runner `>= v2.327.1` for Node 24 actions). | E8-F2-S1, E9-F2-S1, E9-F3 |
 | Medium | No object pooling — `Instantiate`/`Destroy` causes GC pressure | `E6-F1-S1` |
 | Medium | Synchronous JSON save on main thread | `E3-F3-S2` |
 | Low | `GameUIManager` should use UQuery for element selection | — |
@@ -80,4 +78,4 @@
 
 ## Verification
 
-The merged product branch has [42 passing CoreLogic tests](https://github.com/jgreensite/SuperHexLink/actions/runs/51542206131). PR #22 adds 14 tests to that baseline. Use [the testing guide](TESTING.md) to run the appropriate suite.
+The merged product branch (`2a0e31b4`) has [113 passing CoreLogic tests](https://github.com/jgreensite/SuperHexLink/actions/runs/52952925014) (after PRs #22–#33). Use [the testing guide](TESTING.md) to run the appropriate suite.
