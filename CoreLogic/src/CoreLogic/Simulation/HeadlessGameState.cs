@@ -503,7 +503,8 @@ namespace SuperHexLink.Simulation
 
         public override int GetHashCode()
         {
-            return (HexGrid, Players, CurrentTurn, GamePhase).GetHashCode();
+            // Equal simulations can own different dictionary instances.
+            return (HexGrid.Hexes?.Count, Players?.Count, CurrentTurn, GamePhase).GetHashCode();
         }
 
         #endregion
@@ -790,13 +791,18 @@ namespace SuperHexLink.Simulation
                    Resources.All(kvp => other.Resources.ContainsKey(kvp.Key) && 
                                        Resources[kvp.Key] == other.Resources[kvp.Key]) &&
                    Buildings.Count == other.Buildings.Count &&
+                   Buildings.All(pair => other.Buildings.TryGetValue(pair.Key, out var building) &&
+                                        pair.Value.Equals(building)) &&
+                   Roads.Count == other.Roads.Count &&
+                   Roads.All(pair => other.Roads.TryGetValue(pair.Key, out var road) &&
+                                    pair.Value.Equals(road)) &&
                    VictoryPoints == other.VictoryPoints &&
                    ArmySize == other.ArmySize;
         }
 
         public override int GetHashCode()
         {
-            return (PlayerId, Resources, Buildings, VictoryPoints, ArmySize).GetHashCode();
+            return (PlayerId, Resources.Count, Buildings.Count, Roads.Count, VictoryPoints, ArmySize).GetHashCode();
         }
     }
 
